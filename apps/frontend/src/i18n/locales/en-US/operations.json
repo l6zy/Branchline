@@ -12,6 +12,15 @@
     "applied-commit": "Commit being applied"
   },
   "close": "Close",
+  "tag": {
+    "title": "Create tag",
+    "description": "Create a tag for the selected commit.",
+    "name": "Tag name",
+    "placeholder": "For example, v1.2.0",
+    "hint": "The tag will point to the selected commit.",
+    "create": "Create tag",
+    "creating": "Creating…"
+  },
   "branch": {
     "create": "Create branch",
     "name": "Branch name",

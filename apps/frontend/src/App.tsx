@@ -160,6 +160,7 @@ const RepositoryManagerPage = lazy(async () => ({ default: (await import('./feat
 const StashPage = lazy(async () => ({ default: (await import('./features/stash/StashPage')).StashPage }))
 const RebaseDialog = lazy(async () => ({ default: (await import('./features/operation/RebaseDialog')).RebaseDialog }))
 const CherryPickDialog = lazy(async () => ({ default: (await import('./features/operation/CherryPickDialog')).CherryPickDialog }))
+const CreateTagDialog = lazy(async () => ({ default: (await import('./features/operation/CreateTagDialog')).CreateTagDialog }))
 const OperationPanel = lazy(async () => ({ default: (await import('./features/operation/OperationPanel')).OperationPanel }))
 
 function StartupHandoff({ onReady }: { onReady?: () => void }) {
@@ -820,6 +821,8 @@ export default function App({ onStartupReady }: { onStartupReady?: () => void })
   const [rebaseDialogMounted, setRebaseDialogMounted] = useState(false)
   const [cherryPickDialog, setCherryPickDialog] = useState<{ commit: Commit; parents: Array<{ hash: string; title: MessageContent; author: MessageContent; time: string }> } | null>(null)
   const [cherryPickDialogMounted, setCherryPickDialogMounted] = useState(false)
+  const [tagDialogCommit, setTagDialogCommit] = useState<Commit | null>(null)
+  const [tagDialogMounted, setTagDialogMounted] = useState(false)
   const [gitConfigOpen, setGitConfigOpen] = useState(false)
   const [gitConfigDialogMounted, setGitConfigDialogMounted] = useState(false)
   const [commandLogOpen, setCommandLogOpen] = useState(false)
@@ -967,6 +970,9 @@ export default function App({ onStartupReady }: { onStartupReady?: () => void })
   const selectedStashReference = selectedCommitBase.status === 'stash'
     ? repository?.stashes.find((stash) => stash.hash === selectedStatsKey)?.reference ?? null
     : null
+  const selectedTagCommit = selectedCommitBase.status === 'working' || selectedCommitBase.status === 'stash' || selectedCommitBase.id === '—'
+    ? repository?.commits[0]
+    : selectedCommitBase
   useEffect(() => {
     if (!structureRepository) {
       structureRepositoryPath.current = null
@@ -1371,11 +1377,14 @@ export default function App({ onStartupReady }: { onStartupReady?: () => void })
     await executeRepositoryAction((path) => rebaseRepositoryOnto(path, onto), message('history:app.notice.rebased', { "branch": repository.branch, "slice08": onto.slice(0, 8) }))
     setRebaseDialog(null)
   }
-  const handleTagCommit = async (commit: Commit) => {
+  const handleTagCommit = (commit: Commit) => {
     if (!repository) return setRepositoryNotice(message('history:app.notice.tagOpenFirst'))
-    const tagName = window.prompt(t('history:app.prompt.tagName', { "id": commit.id }))?.trim()
-    if (!tagName) return
-    await executeRepositoryAction((path) => createRepositoryTag(path, tagName, commit.fullHash ?? commit.id), message('history:app.notice.tagCreated', { "tagName": tagName }))
+    setTagDialogMounted(true)
+    setTagDialogCommit(commit)
+  }
+  const confirmTagCommit = async (tagName: string) => {
+    if (!tagDialogCommit) return
+    await executeRepositoryAction((path) => createRepositoryTag(path, tagName, tagDialogCommit.fullHash ?? tagDialogCommit.id), message('history:app.notice.tagCreated', { "tagName": tagName }))
   }
   const handleCompareCommit = (commit: Commit) => {
     setCompareBase(commit.fullHash ?? commit.id)
@@ -1742,12 +1751,14 @@ export default function App({ onStartupReady }: { onStartupReady?: () => void })
         {(workspaceView === 'structure' || workspaceView === 'tags') && (
           <Suspense fallback={pageLoadingFallback}>
           <RepositoryStructurePanel
-            repository={structureRepository ?? repository}
+            repository={workspaceView === 'tags' ? repository : structureRepository ?? repository}
             activePath={repository.path}
             view={workspaceView}
             selection={structureSelection}
             onOpenPath={(path, kind) => void (kind === 'submodule' ? handleOpenSubmodulePath(path) : handleOpenRepositoryPath(path))}
             onOpenTag={handleJumpTag}
+            onCreateTag={() => selectedTagCommit && void handleTagCommit(selectedTagCommit)}
+            canCreateTag={Boolean(selectedTagCommit)}
             query={appliedQuery}
             onSnapshot={applyStructureSnapshot}
             onNotice={setRepositoryNotice}
@@ -1799,6 +1810,7 @@ export default function App({ onStartupReady }: { onStartupReady?: () => void })
       onClose={() => setCherryPickDialog(null)}
       onConfirm={confirmCherryPick}
     /></Suspense>}
+    {tagDialogMounted && <Suspense fallback={null}><CreateTagDialog open={Boolean(tagDialogCommit)} commit={{ id: tagDialogCommit?.id ?? '', title: tagDialogCommit?.title ?? '' }} onClose={() => setTagDialogCommit(null)} onCreate={confirmTagCommit}/></Suspense>}
     {gitConfigDialogMounted && <Suspense fallback={null}><GitConfigDialog open={gitConfigOpen} onClose={() => setGitConfigOpen(false)} onNotice={setRepositoryNotice}/></Suspense>}
     {commandLogPanelMounted && <Suspense fallback={null}><CommandLogPanel open={commandLogOpen} onClose={() => setCommandLogOpen(false)}/></Suspense>}
     <ShortcutOverlay open={shortcutOpen} onClose={() => setShortcutOpen(false)}/>

@@ -60,6 +60,8 @@ pub fn run() {
             commands::fast_forward_repository_branch,
             commands::push_repository,
             commands::push_repository_branch,
+            commands::push_repository_tag,
+            commands::push_repository_tags,
             commands::reset_repository_to_commit,
             commands::undo_last_commit,
             commands::revert_repository_commit,

@@ -12,6 +12,15 @@
     "applied-commit": "正在应用的提交"
   },
   "close": "关闭",
+  "tag": {
+    "title": "创建标签",
+    "description": "为所选提交创建标签。",
+    "name": "标签名称",
+    "placeholder": "例如 v1.2.0",
+    "hint": "标签会指向所选提交。",
+    "create": "创建标签",
+    "creating": "正在创建…"
+  },
   "branch": {
     "create": "创建分支",
     "name": "分支名称",

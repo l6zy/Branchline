@@ -247,10 +247,17 @@
   "tags": {
     "title": "Tags",
     "description": "View tags in the current repository by creation time.",
+    "create": "Create tag",
     "empty": "No tags",
     "noMatch": "No matching tags",
     "searchHint": "Try another tag name.",
-    "locate": "Locate the commit referenced by tag {{tag}}"
+    "locate": "Locate the commit referenced by tag {{tag}}",
+    "push": "Push tag to origin",
+    "pushNamed": "Push tag {{tag}}",
+    "pushed": "Pushed tag {{tag}} to origin",
+    "pushAll": "Push all tags",
+    "pushingAll": "Pushing tags…",
+    "allPushed": "Pushed all tags to origin"
   },
   "remove": "Remove",
   "workspace": {

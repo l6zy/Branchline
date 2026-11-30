@@ -136,7 +136,8 @@
   },
   "tag": {
     "nameRequired": "A tag name is required",
-    "exists": "The tag already exists: {{tag}}"
+    "exists": "The tag already exists: {{tag}}",
+    "localMissing": "The local tag does not exist: {{tag}}"
   },
   "merge": {
     "detached": "The merge queue is unavailable with a detached HEAD",
@@ -181,6 +182,8 @@
     "undo_last_commit": "Operation failed: undo last commit",
     "reset_repository_to_commit": "Operation failed: reset repository to commit",
     "push_repository": "Operation failed: push repository",
+    "push_repository_tag": "Operation failed: push tag",
+    "push_repository_tags": "Operation failed: push all tags",
     "fast_forward_repository_branch": "Operation failed: fast forward repository branch",
     "pull_repository_branch": "Operation failed: pull repository branch",
     "cherry_pick_repository_commit": "Operation failed: cherry pick repository commit",

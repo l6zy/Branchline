@@ -2767,6 +2767,43 @@ pub fn push_repository_branch(repository_path: &str, branch: &str) -> Result<(),
     git_output(&root, &["push", "--set-upstream", "--", "origin", &refspec]).map(|_| ())
 }
 
+pub fn push_repository_tag(repository_path: &str, tag: &str) -> Result<(), ApplicationError> {
+    let root = repository_root(repository_path)?;
+    let tag = tag.trim();
+    let tag_ref = format!("refs/tags/{tag}");
+    git_output_owned(&root, &["check-ref-format".into(), tag_ref.clone()])?;
+    if !git_success(&root, &["show-ref", "--verify", "--quiet", &tag_ref]) {
+        return Err(ApplicationError::new("tag.localMissing").param("tag", tag));
+    }
+    if optional_git_output(&root, &["remote", "get-url", "origin"])
+        .trim()
+        .is_empty()
+    {
+        return Err(ApplicationError::new("repository.originMissing"));
+    }
+    git_output_owned(
+        &root,
+        &[
+            "push".into(),
+            "--".into(),
+            "origin".into(),
+            format!("{tag_ref}:{tag_ref}"),
+        ],
+    )
+    .map(|_| ())
+}
+
+pub fn push_repository_tags(repository_path: &str) -> Result<(), ApplicationError> {
+    let root = repository_root(repository_path)?;
+    if optional_git_output(&root, &["remote", "get-url", "origin"])
+        .trim()
+        .is_empty()
+    {
+        return Err(ApplicationError::new("repository.originMissing"));
+    }
+    git_output(&root, &["push", "--tags", "--", "origin"]).map(|_| ())
+}
+
 pub fn reset_repository_to_commit(
     repository_path: &str,
     commit: &str,
@@ -5384,6 +5421,57 @@ mod tests {
                 .code,
             "branch.localMissing"
         );
+    }
+
+    #[test]
+    fn pushes_a_named_tag_to_origin_without_pushing_other_tags() {
+        let repository = test_repository();
+        let path = repository.0.to_string_lossy().to_string();
+        let remote = TestRepository(repository.0.with_extension("tags.git"));
+        fs::create_dir_all(&remote.0).expect("create tag remote directory");
+        git_output(&remote.0, &["init", "--bare"]).expect("init tag remote");
+        let remote_path = remote.0.to_string_lossy().to_string();
+        git_output(&repository.0, &["remote", "add", "origin", &remote_path]).expect("add origin");
+        git_output(&repository.0, &["tag", "v1.0"]).expect("create tag to push");
+        git_output(&repository.0, &["tag", "v2.0"]).expect("create unrelated local tag");
+
+        push_repository_tag(&path, "v1.0").expect("push named tag");
+
+        assert!(git_success(
+            &remote.0,
+            &["show-ref", "--verify", "--quiet", "refs/tags/v1.0"]
+        ));
+        assert!(!git_success(
+            &remote.0,
+            &["show-ref", "--verify", "--quiet", "refs/tags/v2.0"]
+        ));
+    }
+
+    #[test]
+    fn pushes_all_local_tags_to_origin() {
+        let repository = test_repository();
+        let path = repository.0.to_string_lossy().to_string();
+        let remote = TestRepository(repository.0.with_extension("all-tags.git"));
+        fs::create_dir_all(&remote.0).expect("create tag remote directory");
+        git_output(&remote.0, &["init", "--bare"]).expect("init tag remote");
+        let remote_path = remote.0.to_string_lossy().to_string();
+        git_output(&repository.0, &["remote", "add", "origin", &remote_path]).expect("add origin");
+        git_output(&repository.0, &["tag", "v1.0"]).expect("create first tag");
+        git_output(&repository.0, &["tag", "v2.0"]).expect("create second tag");
+
+        push_repository_tags(&path).expect("push every local tag");
+
+        for tag in ["v1.0", "v2.0"] {
+            assert!(git_success(
+                &remote.0,
+                &[
+                    "show-ref",
+                    "--verify",
+                    "--quiet",
+                    &format!("refs/tags/{tag}")
+                ]
+            ));
+        }
     }
 
     #[test]

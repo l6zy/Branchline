@@ -247,10 +247,17 @@
   "tags": {
     "title": "标签",
     "description": "按创建时间查看当前仓库中的标签。",
+    "create": "创建标签",
     "empty": "没有标签",
     "noMatch": "没有匹配的标签",
     "searchHint": "试试其他标签名称。",
-    "locate": "定位到标签 {{tag}} 指向的提交"
+    "locate": "定位到标签 {{tag}} 指向的提交",
+    "push": "推送标签到 origin",
+    "pushNamed": "推送标签 {{tag}}",
+    "pushed": "标签 {{tag}} 已推送到 origin",
+    "pushAll": "推送全部标签",
+    "pushingAll": "正在推送标签…",
+    "allPushed": "全部标签已推送到 origin"
   },
   "remove": "移除",
   "workspace": {

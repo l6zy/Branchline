@@ -2,7 +2,7 @@
 import { act, cleanup, fireEvent, screen, waitFor } from '@testing-library/react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { renderLocalized } from '../../test/renderLocalized'
-import { fetchRepository, loadRepositoryDetails, loadRepository, fastForwardRepositoryBranch, type RepositoryDetails, type RepositorySnapshot } from '../../repository'
+import { fetchRepository, loadRepositoryDetails, loadRepository, fastForwardRepositoryBranch, pushRepositoryTag, pushRepositoryTags, type RepositoryDetails, type RepositorySnapshot } from '../../repository'
 import { AddRepositoryDialog } from './AddRepositoryDialog'
 import { RepositoryDetailsPanel } from './RepositoryDetailsPanel'
 import { RepositoryStructurePanel } from './RepositoryStructurePanel'
@@ -19,7 +19,7 @@ import { useState } from 'react'
 
 vi.mock('../../repository', async (original) => ({
   ...await original<typeof import('../../repository')>(),
-  loadRepositoryDetails: vi.fn(), loadRepository: vi.fn(), fetchRepository: vi.fn(), fastForwardRepositoryBranch: vi.fn(), loadRepositoryStateToken: vi.fn().mockResolvedValue('stable'),
+  loadRepositoryDetails: vi.fn(), loadRepository: vi.fn(), fetchRepository: vi.fn(), fastForwardRepositoryBranch: vi.fn(), pushRepositoryTag: vi.fn(), pushRepositoryTags: vi.fn(), loadRepositoryStateToken: vi.fn().mockResolvedValue('stable'),
 }))
 afterEach(() => { cleanup(); localStorage.clear(); vi.clearAllMocks() })
 const snapshot = { name: 'project', path: 'E:/code/project', branch: 'main', branches: ['main'], tags: [], files: [], worktrees: [{ path: 'E:/code/project', branch: 'main' }, { path: 'E:/code/feature', branch: 'feature' }], submodules: [], worktreeCount: 2, submoduleCount: 0, ahead: 2, behind: 1 } as unknown as RepositorySnapshot
@@ -63,13 +63,41 @@ describe('repository localization', () => {
     expect(screen.getByText('feature/1233')).toBeTruthy()
   })
   it('translates an already open destructive confirmation and keeps raw paths', async () => {
-    const { i18n } = await renderLocalized(<RepositoryStructurePanel repository={snapshot} activePath={snapshot.path} view="structure" selection={{ kind: 'worktree', path: 'E:/code/feature' }} onOpenPath={vi.fn()} onOpenTag={vi.fn()} onSnapshot={vi.fn()} onNotice={vi.fn()}/>, 'en-US')
+    const { i18n } = await renderLocalized(<RepositoryStructurePanel repository={snapshot} activePath={snapshot.path} view="structure" selection={{ kind: 'worktree', path: 'E:/code/feature' }} onOpenPath={vi.fn()} onOpenTag={vi.fn()} onCreateTag={vi.fn()} canCreateTag onSnapshot={vi.fn()} onNotice={vi.fn()}/>, 'en-US')
     fireEvent.click(screen.getByRole('button', { name: 'Remove' }))
     expect(screen.getByRole('dialog', { name: 'Remove worktree' })).toBeTruthy()
     expect(screen.getByText(/E:\/code\/feature/, { selector: '.confirm-dialog p' })).toBeTruthy()
     await act(() => i18n.changeLanguage('zh-CN'))
     expect(screen.getByRole('dialog', { name: '移除 Worktree' })).toBeTruthy()
     expect(screen.getByRole('button', { name: '强制移除' })).toBeTruthy()
+  })
+  it('exposes tag creation from the tags page', async () => {
+    const onCreateTag = vi.fn()
+    await renderLocalized(<RepositoryStructurePanel repository={snapshot} activePath={snapshot.path} view="tags" selection={{ kind: 'root' }} onOpenPath={vi.fn()} onOpenTag={vi.fn()} onCreateTag={onCreateTag} canCreateTag onSnapshot={vi.fn()} onNotice={vi.fn()}/>, 'en-US')
+    fireEvent.click(screen.getByRole('button', { name: 'Create tag' }))
+    expect(onCreateTag).toHaveBeenCalledOnce()
+  })
+  it('pushes a selected tag and refreshes the repository snapshot', async () => {
+    const tagSnapshot = { ...snapshot, tags: ['v1.0'] } as RepositorySnapshot
+    const onSnapshot = vi.fn()
+    const onNotice = vi.fn()
+    vi.mocked(pushRepositoryTag).mockResolvedValue(tagSnapshot)
+    await renderLocalized(<RepositoryStructurePanel repository={tagSnapshot} activePath={snapshot.path} view="tags" selection={{ kind: 'root' }} onOpenPath={vi.fn()} onOpenTag={vi.fn()} onCreateTag={vi.fn()} canCreateTag onSnapshot={onSnapshot} onNotice={onNotice}/>, 'en-US')
+    fireEvent.click(screen.getByRole('button', { name: 'Push tag v1.0' }))
+    await waitFor(() => expect(pushRepositoryTag).toHaveBeenCalledWith(snapshot.path, 'v1.0'))
+    expect(onSnapshot).toHaveBeenCalledWith(tagSnapshot)
+    expect(onNotice).toHaveBeenCalledWith(expect.objectContaining({ key: 'repository:tags.pushed', params: { tag: 'v1.0' } }))
+  })
+  it('pushes all tags and refreshes the repository snapshot', async () => {
+    const tagSnapshot = { ...snapshot, tags: ['v1.0', 'v2.0'] } as RepositorySnapshot
+    const onSnapshot = vi.fn()
+    const onNotice = vi.fn()
+    vi.mocked(pushRepositoryTags).mockResolvedValue(tagSnapshot)
+    await renderLocalized(<RepositoryStructurePanel repository={tagSnapshot} activePath={snapshot.path} view="tags" selection={{ kind: 'root' }} onOpenPath={vi.fn()} onOpenTag={vi.fn()} onCreateTag={vi.fn()} canCreateTag onSnapshot={onSnapshot} onNotice={onNotice}/>, 'en-US')
+    fireEvent.click(screen.getByRole('button', { name: 'Push all tags' }))
+    await waitFor(() => expect(pushRepositoryTags).toHaveBeenCalledWith(snapshot.path))
+    expect(onSnapshot).toHaveBeenCalledWith(tagSnapshot)
+    expect(onNotice).toHaveBeenCalledWith(expect.objectContaining({ key: 'repository:tags.allPushed' }))
   })
   it('keeps the switcher search open and translates stable target kinds', async () => {
     const { i18n } = await renderLocalized(<RepositoryQuickSwitcher repository={snapshot} parentRepository={null} favorites={[]} recentRepositories={[]} openingRepository={false} openSignal={1} onToggleFavorite={vi.fn()} onOpenRepository={vi.fn()} onOpenRepositoryPath={vi.fn()} onOpenSubmodulePath={vi.fn()} onReturnToParentRepository={vi.fn()}/>, 'en-US')

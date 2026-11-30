@@ -639,6 +639,31 @@ pub async fn push_repository_branch(
 }
 
 #[tauri::command]
+pub async fn push_repository_tag(
+    repository_path: String,
+    tag: String,
+) -> Result<RepositorySnapshot, ApplicationError> {
+    tauri::async_runtime::spawn_blocking(move || {
+        git::push_repository_tag(&repository_path, &tag)?;
+        git::read_repository(&repository_path)
+    })
+    .await
+    .map_err(|error| task_error("push_repository_tag", error))?
+}
+
+#[tauri::command]
+pub async fn push_repository_tags(
+    repository_path: String,
+) -> Result<RepositorySnapshot, ApplicationError> {
+    tauri::async_runtime::spawn_blocking(move || {
+        git::push_repository_tags(&repository_path)?;
+        git::read_repository(&repository_path)
+    })
+    .await
+    .map_err(|error| task_error("push_repository_tags", error))?
+}
+
+#[tauri::command]
 pub async fn reset_repository_to_commit(
     repository_path: String,
     commit: String,

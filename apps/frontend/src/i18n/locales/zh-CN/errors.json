@@ -136,7 +136,8 @@
   },
   "tag": {
     "nameRequired": "标签名称不能为空",
-    "exists": "标签已存在：{{tag}}"
+    "exists": "标签已存在：{{tag}}",
+    "localMissing": "本地标签不存在：{{tag}}"
   },
   "merge": {
     "detached": "Detached HEAD 状态下无法计算合并队列",
@@ -181,6 +182,8 @@
     "undo_last_commit": "撤回上一次提交失败",
     "reset_repository_to_commit": "回退提交失败",
     "push_repository": "推送分支失败",
+    "push_repository_tag": "推送标签失败",
+    "push_repository_tags": "批量推送标签失败",
     "fast_forward_repository_branch": "自动快进分支失败",
     "pull_repository_branch": "拉取分支失败",
     "cherry_pick_repository_commit": "操作失败：cherry pick repository commit",

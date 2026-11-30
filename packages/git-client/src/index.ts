@@ -277,6 +277,14 @@ export async function pushRepositoryBranch(repositoryPath: string, branch: strin
   return invoke<RepositorySnapshot>('push_repository_branch', { repositoryPath, branch })
 }
 
+export async function pushRepositoryTag(repositoryPath: string, tag: string) {
+  return invoke<RepositorySnapshot>('push_repository_tag', { repositoryPath, tag })
+}
+
+export async function pushRepositoryTags(repositoryPath: string) {
+  return invoke<RepositorySnapshot>('push_repository_tags', { repositoryPath })
+}
+
 export async function resetRepositoryToCommit(repositoryPath: string, commit: string) {
   return invoke<RepositorySnapshot>('reset_repository_to_commit', { repositoryPath, commit })
 }

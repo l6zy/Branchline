@@ -1,4 +1,5 @@
 import type { BlameLine, CommandLogEntry, ConflictFileContent, FileHistoryEntry, GitUserConfig, MergeQueueSnapshot, RebasePreview, RepositoryBranchTracking, RepositoryCommitStats, RepositoryComparison, RepositoryDiffLine, RepositoryFile, RepositoryImage, RepositorySnapshot } from '@branchline/git-models'
+import { invoke as tauriInvoke } from '@tauri-apps/api/core'
 import { ApplicationError } from './errors'
 export * from './errors'
 
@@ -62,7 +63,6 @@ async function invoke<T>(command: string, args: Record<string, unknown>) {
   if (!isTauriRuntime()) {
     throw new ApplicationError({ code: 'desktop.required', params: {} })
   }
-  const { invoke: tauriInvoke } = await import('@tauri-apps/api/core')
   try { return await tauriInvoke<T>(command, args) } catch (error) { throw new ApplicationError(error) }
 }
 

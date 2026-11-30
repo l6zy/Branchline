@@ -269,6 +269,7 @@
       "fetchDetail": "Refreshing remote branches and commit status",
       "findParent": "Locating parent commit…",
       "findReference": "Reading {{count, number}} commits to locate {{kind}} {{reference}}",
+      "loadPage": "Loading page…",
       "loadEditor": "Loading conflict editor",
       "editorHint": "The editor loads on demand when resolving a merge, rebase or cherry-pick.",
       "commitDetail": "Writing commit and refreshing repository status",

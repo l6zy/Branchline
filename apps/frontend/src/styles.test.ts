@@ -243,7 +243,11 @@ describe('semantic style architecture', () => {
   })
 
   it('keeps the cherry-pick progress indicator above its dialog', () => {
-    expect(layout).toContain('.operation-indicator.cherry-pick { z-index: 1201; }')
+    const progressZIndex = Number(layout.match(/\.operation-indicator\.cherry-pick \{[^}]*z-index: (\d+)/)?.[1])
+    const modalZIndex = Number(components.match(/\.modal-backdrop \{[^}]*z-index: (\d+)/)?.[1])
+    const confirmZIndex = Number(components.match(/\.confirm-backdrop \{[^}]*z-index: (\d+)/)?.[1])
+    expect(progressZIndex).toBeGreaterThan(modalZIndex)
+    expect(progressZIndex).toBeLessThan(confirmZIndex)
     expect(app).toContain("activeOperation?.key === 'cherry-pick' ? 'cherry-pick' : ''")
   })
   it('keeps modal backdrops above the custom title bar', () => {

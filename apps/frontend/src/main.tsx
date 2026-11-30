@@ -7,13 +7,23 @@ import { createAppI18n, initialLocale } from './i18n'
 import { LocaleProvider } from './i18n/LocaleProvider'
 import { TooltipProvider } from './components/tooltip'
 
+document.getElementById('startup-theme-tokens')?.remove()
+
 if (import.meta.env.PROD) {
   // Cancel the browser menu while still delivering events to custom menus.
   window.addEventListener('contextmenu', (event) => event.preventDefault(), { capture: true })
 }
 
-void createAppI18n(initialLocale()).then((i18n) => createRoot(document.getElementById('root')!).render(
+const root = document.getElementById('root')!
+const startupScreen = document.getElementById('startup-screen')
+
+function finishStartup() {
+  startupScreen?.remove()
+  root.inert = false
+}
+
+void createAppI18n(initialLocale()).then((i18n) => createRoot(root).render(
   <StrictMode>
-    <I18nextProvider i18n={i18n}><LocaleProvider><TooltipProvider><App /></TooltipProvider></LocaleProvider></I18nextProvider>
+    <I18nextProvider i18n={i18n}><LocaleProvider><TooltipProvider><App onStartupReady={finishStartup}/></TooltipProvider></LocaleProvider></I18nextProvider>
   </StrictMode>,
 ))

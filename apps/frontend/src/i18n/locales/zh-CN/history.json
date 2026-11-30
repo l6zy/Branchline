@@ -269,6 +269,7 @@
       "fetchDetail": "正在刷新远程分支和提交状态",
       "findParent": "正在定位父提交…",
       "findReference": "正在读取 {{count, number}} 条提交以定位{{kind}} {{reference}}",
+      "loadPage": "正在加载页面…",
       "loadEditor": "正在加载冲突编辑器",
       "editorHint": "编辑器组件仅在处理合并、变基或 Cherry-pick 时按需加载。",
       "commitDetail": "正在写入提交并刷新仓库状态",

@@ -21,25 +21,12 @@ import { CompactSelect } from './components/CompactSelect'
 import { useConfirmDialog } from './components/ConfirmDialog'
 import { AnimatedCollapse, AnimatedModal, AnimatedPage, AnimatedTabBar, isMotionBackdropTarget, MotionPresence, useInertRef } from './components/motion/Motion'
 import { useRepositoryWorkspace } from './features/repository/useRepositoryWorkspace'
-import { StagingPage } from './features/staging/StagingPage'
-import { HistoryDrawer } from './features/history/HistoryDrawer'
 import { DiffFileList } from './features/diff/DiffFileList'
-import { DiffPanel } from './features/diff/DiffPanel'
-import { ComparePanel } from './features/compare/ComparePanel'
-import { CreateBranchDialog } from './features/branch/CreateBranchDialog'
-import { GitConfigDialog } from './features/settings/GitConfigDialog'
-import { CommandLogPanel } from './features/settings/CommandLogPanel'
-import { MergeQueuePanel } from './features/merge/MergeQueuePanel'
-import { RepositoryStructurePanel, type StructureView } from './features/repository/RepositoryStructurePanel'
+import type { StructureView } from './features/repository/RepositoryStructurePanel'
 import { RepositoryStructureTree } from './features/repository/RepositoryStructureTree'
-import { RepositoryManagerPage } from './features/repository/RepositoryManagerPage'
-import { RepositoryStartupScreen } from './features/repository/RepositoryStartupScreen'
 import { RepositoryQuickSwitcher } from './features/repository/RepositoryQuickSwitcher'
 import { resolveRepositoryStructureSelection, type RepositoryStructureSelection } from './features/repository/repositoryTree'
 import { isRepositoryDescendant, sameRepositoryPath } from './features/repository/repositoryPaths'
-import { StashPage } from './features/stash/StashPage'
-import { RebaseDialog } from './features/operation/RebaseDialog'
-import { CherryPickDialog } from './features/operation/CherryPickDialog'
 import { buildCommitGraphLayout, lanePosition, type CommitGraphRow } from './features/graph/commitGraphLayout'
 import { captureCommitAnchor, findNewHistoryCommitIds, resolveCommitSelection, resolveCommitSelectionAfterRefresh, restoreCommitAnchor, shouldKeepHistoryAtTop, type CommitViewportAnchor } from './features/history/historyRefresh'
 import { trackedRemoteReference, visibleCommitReferences, type BranchTrackingMap } from './features/history/historyReferences'
@@ -160,7 +147,25 @@ function getResizeDeltaFromKey(event: { key: string; shiftKey: boolean; preventD
   return direction * (reverse ? -1 : 1) * (event.shiftKey ? 36 : 12)
 }
 
+const StagingPage = lazy(async () => ({ default: (await import('./features/staging/StagingPage')).StagingPage }))
+const HistoryDrawer = lazy(async () => ({ default: (await import('./features/history/HistoryDrawer')).HistoryDrawer }))
+const DiffPanel = lazy(async () => ({ default: (await import('./features/diff/DiffPanel')).DiffPanel }))
+const ComparePanel = lazy(async () => ({ default: (await import('./features/compare/ComparePanel')).ComparePanel }))
+const CreateBranchDialog = lazy(async () => ({ default: (await import('./features/branch/CreateBranchDialog')).CreateBranchDialog }))
+const GitConfigDialog = lazy(async () => ({ default: (await import('./features/settings/GitConfigDialog')).GitConfigDialog }))
+const CommandLogPanel = lazy(async () => ({ default: (await import('./features/settings/CommandLogPanel')).CommandLogPanel }))
+const MergeQueuePanel = lazy(async () => ({ default: (await import('./features/merge/MergeQueuePanel')).MergeQueuePanel }))
+const RepositoryStructurePanel = lazy(async () => ({ default: (await import('./features/repository/RepositoryStructurePanel')).RepositoryStructurePanel }))
+const RepositoryManagerPage = lazy(async () => ({ default: (await import('./features/repository/RepositoryManagerPage')).RepositoryManagerPage }))
+const StashPage = lazy(async () => ({ default: (await import('./features/stash/StashPage')).StashPage }))
+const RebaseDialog = lazy(async () => ({ default: (await import('./features/operation/RebaseDialog')).RebaseDialog }))
+const CherryPickDialog = lazy(async () => ({ default: (await import('./features/operation/CherryPickDialog')).CherryPickDialog }))
 const OperationPanel = lazy(async () => ({ default: (await import('./features/operation/OperationPanel')).OperationPanel }))
+
+function StartupHandoff({ onReady }: { onReady?: () => void }) {
+  useLayoutEffect(() => { onReady?.() }, [onReady])
+  return null
+}
 
 function AppMark({ className }: { className?: string }) {
   return <img className={className} src="/app-icon.svg" alt="" aria-hidden="true"/>
@@ -757,10 +762,15 @@ function ShortcutOverlay({ open, onClose }: { open: boolean; onClose: () => void
   </section>}</AnimatedModal>
 }
 
-export default function App() {
+export default function App({ onStartupReady }: { onStartupReady?: () => void }) {
   const { t, i18n } = useAppTranslation()
   const locale = (i18n.resolvedLanguage ?? 'zh-CN') as Locale
   const { repository, structureRepository, parentRepository, recentRepositories, favoriteRepositories, registerRepository, toggleFavorite, forgetRepository, openingRepository, restoringRepository, fetching, repositoryNotice, pauseRepositoryNotice, resumeRepositoryNotice, setRepositoryNotice, applySnapshot, applyStructureSnapshot, openRepository, openRepositoryPath, openSubmodulePath, returnToParentRepository, fetchNow, autoFetchEnabled, fetchIntervalMinutes, localPollingEnabled, localPollingIntervalSeconds, setAutoFetchEnabled, setFetchIntervalMinutes, setLocalPollingEnabled, setLocalPollingIntervalSeconds, lastFetchAt, fetchCompletion } = useRepositoryWorkspace()
+  const [startupPending, setStartupPending] = useState(Boolean(onStartupReady))
+  const finishStartup = useCallback(() => {
+    onStartupReady?.()
+    setStartupPending(false)
+  }, [onStartupReady])
   const [repositoryManagerOpen, setRepositoryManagerOpen] = useState(false)
   const [sidebarCollapsed, setSidebarCollapsed] = usePersistentState('branchline.sidebarCollapsed.v1', false, (value): value is boolean => typeof value === 'boolean')
   const sidebarInertRef = useInertRef<HTMLDivElement>(!sidebarCollapsed)
@@ -805,10 +815,15 @@ export default function App() {
   const [structureSelection, setStructureSelection] = useState<RepositoryStructureSelection>({ kind: 'root' })
   const [compareBase, setCompareBase] = useState<string | null>(null)
   const [branchDialog, setBranchDialog] = useState<{ prefix?: string } | null>(null)
+  const [branchDialogMounted, setBranchDialogMounted] = useState(false)
   const [rebaseDialog, setRebaseDialog] = useState<{ commit: string; label: string } | null>(null)
+  const [rebaseDialogMounted, setRebaseDialogMounted] = useState(false)
   const [cherryPickDialog, setCherryPickDialog] = useState<{ commit: Commit; parents: Array<{ hash: string; title: MessageContent; author: MessageContent; time: string }> } | null>(null)
+  const [cherryPickDialogMounted, setCherryPickDialogMounted] = useState(false)
   const [gitConfigOpen, setGitConfigOpen] = useState(false)
+  const [gitConfigDialogMounted, setGitConfigDialogMounted] = useState(false)
   const [commandLogOpen, setCommandLogOpen] = useState(false)
+  const [commandLogPanelMounted, setCommandLogPanelMounted] = useState(false)
   const { confirm, confirmDialog } = useConfirmDialog()
   const [wideDiff, setWideDiff] = useState(false)
   const [diffFile, setDiffFile] = useState<number | null>(null)
@@ -823,19 +838,13 @@ export default function App() {
   const [pullingBranches, setPullingBranches] = useState<string[]>([])
   const pullingBranchesRef = useRef(new Set<string>())
   const [treeFileView, setTreeFileView] = useState<{ path: string; commit: string; file: RepositoryFile } | null>(null)
-  useEffect(() => {
+  useLayoutEffect(() => {
     try {
+      document.documentElement.classList.toggle('theme-light', resolvedTheme === 'light')
+      document.documentElement.classList.toggle('theme-rounded', rounded)
+      document.body.classList.toggle('theme-light', resolvedTheme === 'light')
+      document.body.classList.toggle('theme-rounded', rounded)
       void getCurrentWindow().setTheme(nativeWindowTheme(resolvedTheme)).catch(() => undefined)
-      if (resolvedTheme === 'light') {
-        document.body.classList.add('theme-light')
-      } else {
-        document.body.classList.remove('theme-light')
-      }
-      if (rounded) {
-        document.body.classList.add('theme-rounded')
-      } else {
-        document.body.classList.remove('theme-rounded')
-      }
     } catch {
       // The native window API is unavailable in the browser preview.
     }
@@ -866,6 +875,11 @@ export default function App() {
   const [shortcutOpen, setShortcutOpen] = useState(false)
   const [autoFetchOpen, setAutoFetchOpen] = useState(false)
   const [historyTarget, setHistoryTarget] = useState<HistoryTarget | null>(null)
+  const [historyDrawerMounted, setHistoryDrawerMounted] = useState(false)
+  const openHistoryTarget = (target: HistoryTarget) => {
+    setHistoryDrawerMounted(true)
+    setHistoryTarget(target)
+  }
   const [activeOperation, setActiveOperation] = useState<ActiveOperation | null>(null)
   const mergeOperationLock = useRef(false)
   const [operationPath, setOperationPath] = useState<string | null>(null)
@@ -1184,6 +1198,7 @@ export default function App() {
   }
   const openCreateBranchDialog = (prefix?: string) => {
     if (!repository) return setRepositoryNotice(message('history:app.notice.createBranchOpenFirst'))
+    setBranchDialogMounted(true)
     setBranchDialog({ prefix })
   }
   const handleCreateBranch = async (branch: string) => {
@@ -1309,6 +1324,7 @@ export default function App() {
         time: parentCommit ? parentCommit.commitTime ?? parentCommit.authorTime ?? parentCommit.time : '—',
       }
     })
+    setCherryPickDialogMounted(true)
     setCherryPickDialog({ commit, parents: parentDetails })
   }
   const confirmCherryPick = async (mainline?: number) => {
@@ -1347,6 +1363,7 @@ export default function App() {
   const handleRebaseCommit = async (commit: Commit) => {
     if (!repository) return setRepositoryNotice(message('history:app.notice.rebaseOpenFirst'))
     if (repository.operation) return setRepositoryNotice(message('history:app.notice.finishOperation', { "kindt": operationMessage(repository.operation.kind) }))
+    setRebaseDialogMounted(true)
     setRebaseDialog({ commit: commit.fullHash ?? commit.id, label: commit.id })
   }
   const startRebase = async (onto: string) => {
@@ -1626,10 +1643,13 @@ export default function App() {
   const inspectorVisible = workspaceView === 'history' && !inspectorCollapsed && !(wideDiff && (diffFile !== null || treeFileView !== null))
   const timeFilterLabels: Record<TimeFilter, string> = { all: t('history:app.filters.allTime'), day: t('history:app.filters.day'), week: t('history:app.filters.week'), month: t('history:app.filters.month') }
   const branchFilterLabel = branchFilter.length === 0 ? t('history:app.filters.allBranches') : branchFilter.length === 1 ? branchFilter[0] : t('history:app.filters.branchCount', { "count": branchFilter.length })
+  const pageLoadingFallback = <section className="workspace-empty" role="status" aria-live="polite"><RefreshCw className="spin" size={28}/><span>{t('history:app.progress.loadPage')}</span></section>
   const minimizeWindow = () => { try { void getCurrentWindow().minimize().catch(() => undefined) } catch { /* Browser preview has no native window. */ } }
   const toggleWindowMaximize = () => { try { const appWindow = getCurrentWindow(); void appWindow.toggleMaximize().then(() => appWindow.isMaximized()).then(setWindowMaximized).catch(() => undefined) } catch { /* Browser preview has no native window. */ } }
   const closeWindow = () => { try { void getCurrentWindow().close().catch(() => undefined) } catch { /* Browser preview has no native window. */ } }
   const ThemeIcon = theme === 'system' ? Monitor : theme === 'dark' ? Moon : Sun
+  const restoringAtStartup = startupPending && restoringRepository && openingRepository
+  const startupHandoff = startupPending ? <StartupHandoff onReady={finishStartup}/> : null
   const sidebarDividerWidth = rounded ? 'var(--rounded-surface-gap)' : sidebarCollapsed ? '0px' : '1px'
   const workbenchStyle = repository && !repositoryManagerOpen ? {
     '--sidebar-width': `${sidebarWidth}px`,
@@ -1652,7 +1672,7 @@ export default function App() {
     </div>
     {repository && !repositoryManagerOpen && <>
       <div id="sidebar-panel" className="sidebar-shell" ref={sidebarInertRef} aria-hidden={sidebarCollapsed}>
-        <Sidebar repository={repository} structureRepository={structureRepository} openingRepository={openingRepository} activeView={workspaceView} structureSelection={structureSelection} onOpenRepository={handleOpenRepository} onOpenRepositoryPath={handleOpenRepositoryPath} onOpenSubmodulePath={handleOpenSubmodulePath} onCreateBranch={openCreateBranchDialog} onDeleteBranchPrefix={(prefix) => void handleDeleteBranchPrefix(prefix)} onJumpBranch={handleJumpBranch} onSwitchBranch={(branch) => void handleSwitchBranch(branch)} onPullBranch={(branch) => void handlePullBranch(branch)} onPushBranch={(branch) => void handlePushBranch(branch)} onMergeBranch={(branch) => void handleMergeReference(branch)} onDeleteBranch={(branch) => void handleDeleteBranch(branch)} onCopyBranch={(branch) => void copyText(branch, message('history:app.notice.branchNameCopied', { "branch": branch }))} autoPullBranches={autoPullBranches} pullingBranches={pullingBranches} onToggleAutoPullBranch={toggleAutoPullBranch} onSelectView={(view) => { setRepositoryManagerOpen(false); setWorkspaceView(view) }} onSelectStructure={(selection) => { setRepositoryManagerOpen(false); setStructureSelection(selection); setWorkspaceView('structure') }} onOpenGitConfig={() => setGitConfigOpen(true)}/>
+        <Sidebar repository={repository} structureRepository={structureRepository} openingRepository={openingRepository} activeView={workspaceView} structureSelection={structureSelection} onOpenRepository={handleOpenRepository} onOpenRepositoryPath={handleOpenRepositoryPath} onOpenSubmodulePath={handleOpenSubmodulePath} onCreateBranch={openCreateBranchDialog} onDeleteBranchPrefix={(prefix) => void handleDeleteBranchPrefix(prefix)} onJumpBranch={handleJumpBranch} onSwitchBranch={(branch) => void handleSwitchBranch(branch)} onPullBranch={(branch) => void handlePullBranch(branch)} onPushBranch={(branch) => void handlePushBranch(branch)} onMergeBranch={(branch) => void handleMergeReference(branch)} onDeleteBranch={(branch) => void handleDeleteBranch(branch)} onCopyBranch={(branch) => void copyText(branch, message('history:app.notice.branchNameCopied', { "branch": branch }))} autoPullBranches={autoPullBranches} pullingBranches={pullingBranches} onToggleAutoPullBranch={toggleAutoPullBranch} onSelectView={(view) => { setRepositoryManagerOpen(false); setWorkspaceView(view) }} onSelectStructure={(selection) => { setRepositoryManagerOpen(false); setStructureSelection(selection); setWorkspaceView('structure') }} onOpenGitConfig={() => { setGitConfigDialogMounted(true); setGitConfigOpen(true) }}/>
       </div>
       <span className={`panel-resizer sidebar-resizer ${sidebarCollapsed ? 'hidden' : ''} ${panelResizing === 'sidebar' ? 'active' : ''}`} role="separator" tabIndex={sidebarCollapsed ? -1 : 0} aria-hidden={sidebarCollapsed} aria-orientation="vertical" aria-valuemin={200} aria-valuemax={360} aria-valuenow={Math.round(sidebarWidth)} aria-controls="sidebar-panel" aria-label={t('history:app.layout.resizeSidebar')} onKeyDown={(event) => { const delta = getResizeDeltaFromKey(event, 'vertical'); if (delta) setSidebarWidth((value) => Math.min(360, Math.max(200, value + delta))) }} onPointerDown={(event) => beginPanelResize('sidebar', event)}/>
     </>}
@@ -1681,7 +1701,7 @@ export default function App() {
       </header>
     }
     <div className={`workspace ${repository && !repositoryManagerOpen ? '' : 'empty-repository'}`}>
-      <AnimatedPage pageKey={repository && !repositoryManagerOpen ? 'workbench' : !repository && openingRepository ? 'startup' : 'manager'} order={repository && !repositoryManagerOpen ? 1 : 0} className={`workspace-route ${repository && !repositoryManagerOpen ? '' : 'empty'}`}>
+      {!restoringAtStartup && <AnimatedPage pageKey={repository && !repositoryManagerOpen ? 'workbench' : 'manager'} order={repository && !repositoryManagerOpen ? 1 : 0} skipNextTransition={startupPending} className={`workspace-route ${repository && !repositoryManagerOpen ? '' : 'empty'}`}>
       {repository && !repositoryManagerOpen ? <><AnimatedTabBar activeKey={workspaceView} className="content-tabs"><Tooltip content={t('history:app.navigation.historyHint')}><button className={workspaceView === 'history' ? 'active' : ''} onClick={() => setWorkspaceView('history')} ><GitCommitHorizontal size={14}/><span className="tab-label">{t('history:app.navigation.history')}</span></button></Tooltip><Tooltip content={t('history:app.navigation.changesHint')}><button className={workspaceView === 'changes' ? 'active' : ''} onClick={() => setWorkspaceView('changes')} ><FileDiff size={14}/><span className="tab-label">{t('history:app.navigation.changes')}</span></button></Tooltip><Tooltip content={t('history:app.navigation.stashHint')}><button className={workspaceView === 'stash' ? 'active' : ''} onClick={() => setWorkspaceView('stash')} ><Archive size={14}/><span className="tab-label">{t('history:app.navigation.stashes')}</span></button></Tooltip><Tooltip content={t('history:app.navigation.compareHint')}><button className={workspaceView === 'compare' ? 'active' : ''} onClick={() => { setCompareBase(null); setWorkspaceView('compare') }} ><GitCompareArrows size={14}/><span className="tab-label">{t('history:app.navigation.compare')}</span></button></Tooltip><Tooltip content={t('history:app.navigation.mergeHint')}><button className={workspaceView === 'merge' ? 'active' : ''} onClick={() => setWorkspaceView('merge')} ><GitMerge size={14}/><span className="tab-label">{t('history:app.navigation.merge')}</span></button></Tooltip>{repository.operation && <Tooltip content={t('history:app.navigation.operationHint')}><button className={`operation-tab ${workspaceView === 'operation' ? 'active' : ''}`} onClick={() => setWorkspaceView('operation')} ><CircleDot size={14}/><span className="tab-label">{repository.operation.kind === 'rebase' ? t('history:app.navigation.rebase') : repository.operation.conflicts.length ? t('history:app.navigation.conflicts') : repository.operation.kind === 'merge' ? t('history:app.navigation.mergeOperation') : repository.operation.kind === 'cherry-pick' ? t('history:app.navigation.cherryPick') : t('history:app.navigation.operation')}</span><span className="tab-badge">{repository.operation.conflicts.length ? new Intl.NumberFormat(locale).format(repository.operation.conflicts.length) : repository.operation.currentStep || '!'}</span></button></Tooltip>}<div className="tab-spacer"/>{workspaceView === 'history' && <><Button variant="danger" className="history-undo-button" aria-label={t('history:app.confirm.undoHeading')} disabledAnchorClassName="history-undo-anchor" disabled={!currentBranchHead || Boolean(repository.operation) || Boolean(activeOperation)} onClick={() => currentBranchHead && void handleUndoLastCommit(currentBranchHead)} tooltip={t('history:app.actions.undoHint')}><Undo2 size={14}/><span>{t('history:app.confirm.undoHeading')}</span></Button><Button variant="secondary" className="filter-button" aria-label={t('history:app.filters.branchHint', { branchFilterLabel })} active={branchFilter.length > 0} onClick={(event) => { const rect = event.currentTarget.getBoundingClientRect(); setFilterMenu({ kind: 'branch', x: rect.right - 220, y: rect.bottom + 4 }) }} tooltip={t('history:app.filters.branchHint', { "branchFilterLabel": branchFilterLabel })}><ListFilter size={14}/><span>{branchFilterLabel}</span><ChevronDown size={12}/></Button><Button variant="secondary" className="filter-button" aria-label={t('history:app.filters.timeHint', { timeFilterLabelstimeFilter: timeFilterLabels[timeFilter] })} active={timeFilter !== 'all'} onClick={(event) => { const rect = event.currentTarget.getBoundingClientRect(); setFilterMenu({ kind: 'time', x: rect.right - 220, y: rect.bottom + 4 }) }} tooltip={t('history:app.filters.timeHint', { "timeFilterLabelstimeFilter": timeFilterLabels[timeFilter] })}><Clock3 size={14}/><span>{timeFilterLabels[timeFilter]}</span><ChevronDown size={12}/></Button></>}</AnimatedTabBar>
       {filterMenu && <ContextMenu x={filterMenu.x} y={filterMenu.y} onClose={() => setFilterMenu(null)}>
         {filterMenu.kind === 'branch' ? <><div className="context-menu-title"><ListFilter size={13}/><span>{t('history:app.filters.branchHeading')}</span></div><div className="context-menu-options"><button className={branchFilter.length === 0 ? 'selected-option' : ''} onClick={() => { setBranchFilter([]); setFilterMenu(null) }}><Check size={14}/><span>{t('history:app.filters.allBranches')}</span></button>{availableBranches.map((branch) => <label className="history-filter-option" key={branch}><input type="checkbox" checked={branchFilter.includes(branch)} onChange={() => setBranchFilter((values) => toggleFilterValue(values, branch))}/><GitBranch size={14}/><span>{branch}</span></label>)}</div></> : <><div className="context-menu-title"><Clock3 size={13}/><span>{t('history:app.filters.timeHeading')}</span></div>{(['all', 'day', 'week', 'month'] as TimeFilter[]).map((value) => <button className={timeFilter === value ? 'selected-option' : ''} key={value} onClick={() => { setTimeFilter(value); setFilterMenu(null) }}><Clock3 size={14}/><span>{timeFilterLabels[value]}</span></button>)}</>}
@@ -1691,26 +1711,26 @@ export default function App() {
         <div className="workspace-main-page">
         {workspaceView === 'history' && <section className="history-pane">
           <CommitList revealSignal={historyRevealSignal} key={repository.path} commits={activeCommits} selected={selected} onSelect={(id) => { setSelected(id); setInspectorCollapsed(false) }} query={appliedQuery} searchMode={searchMode} searchAction={searchAction} onSearchSummaryChange={handleSearchSummaryChange} branchFilter={branchFilter} timeFilter={timeFilter} currentBranch={repository.branch} remoteBranches={repository.remoteBranches} branchTracking={repository.branchTracking} tags={repository.tags} stashReferences={stashReferences} inspectorCollapsed={inspectorCollapsed} onToggleInspector={() => setInspectorCollapsed((value) => !value)} onMergeCommit={(commit) => { const remote = commit.branches?.find((reference) => repository.remoteBranches.includes(reference) || repository.remoteBranches.includes(reference.replace(/^refs\/remotes\//, ''))); const normalized = remote?.replace(/^refs\/remotes\//, ''); void handleMergeReference(remote ?? commit.fullHash ?? commit.id, remote ? message('history:app.references.branchNormalized', { "normalized": normalized ?? remote ?? commit.id }) : message('history:app.references.commit', { "id": commit.id })) }} onCherryPickCommit={(commit) => void handleCherryPickCommit(commit)} onResetCommit={(commit) => void handleResetCommit(commit)} onRevertCommit={(commit) => void handleRevertCommit(commit)} onRebaseCommit={(commit) => void handleRebaseCommit(commit)} onTagCommit={(commit) => void handleTagCommit(commit)} onCompareCommit={handleCompareCommit} onCopyCommit={(commit, mode) => void copyText(mode === 'hash' ? commit.fullHash ?? commit.id : formatCommitClipboard(commit, t, locale), mode === 'hash' ? message('history:app.notice.hashCopied', { "statusstashStash": message(commit.status === 'stash' ? 'history:app.references.stash' : 'history:app.details.commitHeading'), "id": commit.id }) : message('history:app.notice.detailsCopied', { "id": commit.status === 'stash' ? 'Stash' : message('history:app.references.commit', { id: commit.id }) }))} onApplyStash={(reference) => void handleApplyStash(reference)} onPopStash={(reference) => void handlePopStash(reference)} onDropStash={(reference) => void handleDropStash(reference)}/>
-          {diffFile !== null && <div className="history-diff-overlay"><DiffPanel files={selectedCommitFiles} repositoryPath={repository.path} wide={wideDiff} onWideChange={setWideDiff} initialFile={diffFile} onActiveFileChange={setDiffFile} hideFileList loadRows={loadSelectedCommitDiff} loadImage={loadSelectedCommitImage} onOpenLineHistory={(path, line, side) => setHistoryTarget({ path, line, tab: 'line', revision: selectedWorkingTree ? (side === 'old' ? selectedCommit.parent : undefined) : side === 'old' ? (selectedCommit.parents?.[0] ?? selectedCommit.parent ?? selectedStatsKey) : selectedStatsKey })} onClose={() => { setDiffFile(null); setWideDiff(false) }}/></div>}
-          {treeFileView && <div className="history-diff-overlay"><DiffPanel key={`commit-file:${treeFileView.commit}:${treeFileView.path}`} files={[treeFileView.file]} wide={wideDiff} onWideChange={setWideDiff} hideFileList fileContentOnly loadRows={(path) => loadSelectedCommitFileContent(path)} loadImage={loadTreeFileImage} viewKey={treeFileView.commit} onOpenLineHistory={(path, line) => setHistoryTarget({ path, line, tab: 'line', revision: treeFileView.commit })} onClose={() => { setTreeFileView(null); setWideDiff(false) }}/></div>}
+          {diffFile !== null && <div className="history-diff-overlay"><Suspense fallback={pageLoadingFallback}><DiffPanel files={selectedCommitFiles} repositoryPath={repository.path} wide={wideDiff} onWideChange={setWideDiff} initialFile={diffFile} onActiveFileChange={setDiffFile} hideFileList loadRows={loadSelectedCommitDiff} loadImage={loadSelectedCommitImage} onOpenLineHistory={(path, line, side) => openHistoryTarget({ path, line, tab: 'line', revision: selectedWorkingTree ? (side === 'old' ? selectedCommit.parent : undefined) : side === 'old' ? (selectedCommit.parents?.[0] ?? selectedCommit.parent ?? selectedStatsKey) : selectedStatsKey })} onClose={() => { setDiffFile(null); setWideDiff(false) }}/></Suspense></div>}
+          {treeFileView && <div className="history-diff-overlay"><Suspense fallback={pageLoadingFallback}><DiffPanel key={`commit-file:${treeFileView.commit}:${treeFileView.path}`} files={[treeFileView.file]} wide={wideDiff} onWideChange={setWideDiff} hideFileList fileContentOnly loadRows={(path) => loadSelectedCommitFileContent(path)} loadImage={loadTreeFileImage} viewKey={treeFileView.commit} onOpenLineHistory={(path, line) => openHistoryTarget({ path, line, tab: 'line', revision: treeFileView.commit })} onClose={() => { setTreeFileView(null); setWideDiff(false) }}/></Suspense></div>}
           {historyConflictPath && repository.operation && <div className="history-diff-overlay history-operation-overlay"><Suspense fallback={<section className="workspace-empty"><RefreshCw className="spin" size={28}/><strong>{t('history:app.progress.loadEditor')}</strong></section>}><OperationPanel repository={repository} onSnapshot={handleSnapshot} onNotice={setRepositoryNotice} initialPath={historyConflictPath} onReturnToChanges={() => { setHistoryConflictPath(null); setOperationPath(null) }} onClose={() => { setHistoryConflictPath(null); setOperationPath(null) }}/></Suspense></div>}
         </section>}
-        {workspaceView === 'compare' && <ComparePanel repository={repository} initialBase={compareBase ?? undefined} initialTarget={compareBase ? repository?.branch : undefined} onNotice={setRepositoryNotice}/>}
-        {workspaceView === 'merge' && <MergeQueuePanel repository={repository} onNotice={setRepositoryNotice} onSwitchBranch={handleSwitchBranch}/>}
+        {workspaceView === 'compare' && <Suspense fallback={pageLoadingFallback}><ComparePanel repository={repository} initialBase={compareBase ?? undefined} initialTarget={compareBase ? repository?.branch : undefined} onNotice={setRepositoryNotice}/></Suspense>}
+        {workspaceView === 'merge' && <Suspense fallback={pageLoadingFallback}><MergeQueuePanel repository={repository} onNotice={setRepositoryNotice} onSwitchBranch={handleSwitchBranch}/></Suspense>}
          {workspaceView === 'operation' && <Suspense fallback={<section className="workspace-empty"><RefreshCw className="spin" size={28}/><strong>{t('history:app.progress.loadEditor')}</strong><span>{t('history:app.progress.editorHint')}</span></section>}><OperationPanel repository={repository} onSnapshot={handleSnapshot} onNotice={setRepositoryNotice} initialPath={operationPath} onReturnToChanges={() => setWorkspaceView('changes')} onClose={() => setWorkspaceView('history')}/></Suspense>}
-        {workspaceView === 'changes' && (
+        {workspaceView === 'changes' && <Suspense fallback={pageLoadingFallback}>
           <StagingPage
             repository={repository}
             undoCommitMessage={undoCommitMessage}
             onSnapshot={handleSnapshot}
             onNotice={setRepositoryNotice}
             onOperationChange={(label) => setActiveOperation(label ? { key: 'commit', label, detail: message('history:app.progress.commitDetail') } : null)}
-             onOpenHistory={(path, tab) => setHistoryTarget({ path, tab })}
-             onOpenLineHistory={(path, line) => setHistoryTarget({ path, line, tab: 'line', revision: 'HEAD' })}
+             onOpenHistory={(path, tab) => openHistoryTarget({ path, tab })}
+             onOpenLineHistory={(path, line) => openHistoryTarget({ path, line, tab: 'line', revision: 'HEAD' })}
              onOpenConflict={(path) => { setOperationPath(path); setHistoryConflictPath(path); setSelected(WORKING_TREE_COMMIT_ID); setWorkspaceView('history') }}
            />
-        )}
-        {workspaceView === 'stash' && <StashPage repository={repository} onSelectStash={handleSelectStash} onSnapshot={(snapshot) => {
+        </Suspense>}
+        {workspaceView === 'stash' && <Suspense fallback={pageLoadingFallback}><StashPage repository={repository} onSelectStash={handleSelectStash} onSnapshot={(snapshot) => {
           handleSnapshot(snapshot)
           if (snapshot.operation) {
             setOperationPath(snapshot.operation.conflicts[0] ?? null)
@@ -1718,8 +1738,9 @@ export default function App() {
             setInspectorCollapsed(false)
             setWorkspaceView('history')
           }
-        }} onNotice={setRepositoryNotice}/>}
+        }} onNotice={setRepositoryNotice}/></Suspense>}
         {(workspaceView === 'structure' || workspaceView === 'tags') && (
+          <Suspense fallback={pageLoadingFallback}>
           <RepositoryStructurePanel
             repository={structureRepository ?? repository}
             activePath={repository.path}
@@ -1731,6 +1752,7 @@ export default function App() {
             onSnapshot={applyStructureSnapshot}
             onNotice={setRepositoryNotice}
           />
+          </Suspense>
         )}
         </div>
         <span className={`panel-resizer inspector-resizer ${inspectorVisible ? '' : 'hidden'} ${panelResizing === 'inspector' ? 'active' : ''}`} role="separator" tabIndex={inspectorVisible ? 0 : -1} aria-hidden={!inspectorVisible} aria-orientation="vertical" aria-valuemin={300} aria-valuemax={520} aria-valuenow={Math.round(inspectorWidth)} aria-controls="inspector-pane" aria-label={t('history:app.layout.resizeInspector')} onKeyDown={(event) => { const delta = getResizeDeltaFromKey(event, 'vertical', true); if (delta) setInspectorWidth((value) => Math.min(520, Math.max(300, value + delta))) }} onPointerDown={(event) => beginPanelResize('inspector', event)}/>
@@ -1754,30 +1776,31 @@ export default function App() {
             }
             setDiffFile(index)
             setWideDiff(false)
-          }} onOpenHistory={(path, tab) => setHistoryTarget({ path, tab, revision: selectedWorkingTree ? undefined : selectedStatsKey })}/>
+          }} onOpenHistory={(path, tab) => openHistoryTarget({ path, tab, revision: selectedWorkingTree ? undefined : selectedStatsKey })}/>
         </CommitInspector>}</AnimatePresence>
       </div>
       </AnimatedPage>
       <footer className="statusbar">
         <div><span className={repository.operation ? 'status-warning' : 'status-ok'}>{repository.operation ? <AlertTriangle size={11}/> : <Check size={11}/>}</span><span>{(repository.operation ? operationLabel(repository.operation.kind, t) : undefined) ?? t('history:app.notifications.healthy')}</span><span className="status-separator"/><GitBranch size={12}/><span>{repository.operation?.originalBranch ?? repository.branch}</span><span>↑{new Intl.NumberFormat(locale).format(repository.ahead)}</span><span>↓{new Intl.NumberFormat(locale).format(repository.behind)}</span></div>
-        <div ref={autoFetchRef} className="statusbar-secondary"><Tooltip content={t('history:app.sidebar.openLog')}><button className="status-command-log" onClick={() => setCommandLogOpen(true)} ><TerminalSquare size={12}/><span>{t('history:app.status.commandLog')}</span></button></Tooltip><span className="status-separator"/><Tooltip content={t('history:app.status.configure')}><button className={`status-fetch-control ${autoFetchOpen ? 'active' : ''}`} onClick={() => setAutoFetchOpen((value) => !value)} aria-expanded={autoFetchOpen} aria-haspopup="dialog" ><TimerReset size={12}/><span>{t('history:app.status.autoFetch', { "value1": autoFetchEnabled ? t('history:app.status.everyMinutes', { count: fetchIntervalMinutes }) : t('history:app.status.disabled') })}</span></button></Tooltip><span className="status-separator"/><Box size={12}/><span>{t('history:app.notifications.submoduleCount', { "count": repository.submoduleCount })}</span><span className="status-separator"/><Code2 size={12}/><span>UTF-8</span>{autoFetchOpen && <div className="auto-fetch-popover" role="dialog" aria-label={t('history:app.status.settings')}><div className="auto-fetch-heading"><div><strong>{t('history:app.status.sync')}</strong><small>{t('history:app.status.syncHint')}</small></div><Button variant="icon" onClick={() => setAutoFetchOpen(false)} tooltip={t('history:app.status.close')} aria-label={t('history:app.status.close')}><X size={14}/></Button></div><label className="auto-fetch-toggle"><span><strong>{t('history:app.status.enableFetch')}</strong><small>{t('history:app.status.fetchHint')}</small></span><input type="checkbox" checked={autoFetchEnabled} onChange={(event) => setAutoFetchEnabled(event.target.checked)}/><span className="toggle-track" aria-hidden="true"><span/></span></label><div className="auto-fetch-field"><span>{t('history:app.status.fetchInterval')}</span><CompactSelect className="auto-fetch-interval-select" value={fetchIntervalMinutes} options={[1, 5, 10, 15, 30].map((minutes) => ({ value: minutes, label: t('history:app.status.minutes', { "count": minutes }) }))} onChange={setFetchIntervalMinutes} ariaLabel={t('history:app.status.selectFetch')} disabled={!autoFetchEnabled}/></div><div className="local-polling-settings"><label className="auto-fetch-toggle"><span><strong>{t('history:app.status.polling')}</strong><small>{t('history:app.status.pollHint')}</small></span><input type="checkbox" checked={localPollingEnabled} onChange={(event) => setLocalPollingEnabled(event.target.checked)}/><span className="toggle-track" aria-hidden="true"><span/></span></label><div className="auto-fetch-field"><span>{t('history:app.status.pollInterval')}</span><CompactSelect className="auto-fetch-interval-select" value={localPollingIntervalSeconds} options={[2, 5, 10, 30].map((seconds) => ({ value: seconds, label: t('history:app.status.seconds', { "count": seconds }) }))} onChange={setLocalPollingIntervalSeconds} ariaLabel={t('history:app.status.selectPolling')} disabled={!localPollingEnabled}/></div></div><div className="auto-fetch-meta"><span>{t('history:app.status.lastFetch')}</span><strong>{lastFetchAt ? new Date(lastFetchAt).toLocaleTimeString(locale, { hour: '2-digit', minute: '2-digit' }) : t('history:app.status.neverFetched')}</strong></div><Button variant="secondary" className="auto-fetch-now" onClick={() => void handleFetch()} disabled={fetching || Boolean(activeOperation)}><RefreshCw size={13} className={fetching ? 'spin' : ''}/>{fetching ? t('history:app.sync.fetching') : t('history:app.shortcuts.fetch')}</Button></div>}</div>
-      </footer></> : !repository && openingRepository ? <RepositoryStartupScreen repository={restoringRepository}/> : <RepositoryManagerPage recent={recentRepositories} favorites={favoriteRepositories} current={repository} opening={openingRepository} theme={theme} resolvedTheme={resolvedTheme} rounded={rounded} onToggleRounded={() => setRounded(nextRoundedPreference)} onToggleTheme={() => setTheme(nextThemePreference)} onBack={() => setRepositoryManagerOpen(false)} onOpen={(path) => void handleOpenRepositoryPath(path)} onRegister={registerRepository} onToggleFavorite={toggleFavorite} onForget={forgetRepository} onNotice={setRepositoryNotice}/>}
-      </AnimatedPage>
+        <div ref={autoFetchRef} className="statusbar-secondary"><Tooltip content={t('history:app.sidebar.openLog')}><button className="status-command-log" onClick={() => { setCommandLogPanelMounted(true); setCommandLogOpen(true) }} ><TerminalSquare size={12}/><span>{t('history:app.status.commandLog')}</span></button></Tooltip><span className="status-separator"/><Tooltip content={t('history:app.status.configure')}><button className={`status-fetch-control ${autoFetchOpen ? 'active' : ''}`} onClick={() => setAutoFetchOpen((value) => !value)} aria-expanded={autoFetchOpen} aria-haspopup="dialog" ><TimerReset size={12}/><span>{t('history:app.status.autoFetch', { "value1": autoFetchEnabled ? t('history:app.status.everyMinutes', { count: fetchIntervalMinutes }) : t('history:app.status.disabled') })}</span></button></Tooltip><span className="status-separator"/><Box size={12}/><span>{t('history:app.notifications.submoduleCount', { "count": repository.submoduleCount })}</span><span className="status-separator"/><Code2 size={12}/><span>UTF-8</span>{autoFetchOpen && <div className="auto-fetch-popover" role="dialog" aria-label={t('history:app.status.settings')}><div className="auto-fetch-heading"><div><strong>{t('history:app.status.sync')}</strong><small>{t('history:app.status.syncHint')}</small></div><Button variant="icon" onClick={() => setAutoFetchOpen(false)} tooltip={t('history:app.status.close')} aria-label={t('history:app.status.close')}><X size={14}/></Button></div><label className="auto-fetch-toggle"><span><strong>{t('history:app.status.enableFetch')}</strong><small>{t('history:app.status.fetchHint')}</small></span><input type="checkbox" checked={autoFetchEnabled} onChange={(event) => setAutoFetchEnabled(event.target.checked)}/><span className="toggle-track" aria-hidden="true"><span/></span></label><div className="auto-fetch-field"><span>{t('history:app.status.fetchInterval')}</span><CompactSelect className="auto-fetch-interval-select" value={fetchIntervalMinutes} options={[1, 5, 10, 15, 30].map((minutes) => ({ value: minutes, label: t('history:app.status.minutes', { "count": minutes }) }))} onChange={setFetchIntervalMinutes} ariaLabel={t('history:app.status.selectFetch')} disabled={!autoFetchEnabled}/></div><div className="local-polling-settings"><label className="auto-fetch-toggle"><span><strong>{t('history:app.status.polling')}</strong><small>{t('history:app.status.pollHint')}</small></span><input type="checkbox" checked={localPollingEnabled} onChange={(event) => setLocalPollingEnabled(event.target.checked)}/><span className="toggle-track" aria-hidden="true"><span/></span></label><div className="auto-fetch-field"><span>{t('history:app.status.pollInterval')}</span><CompactSelect className="auto-fetch-interval-select" value={localPollingIntervalSeconds} options={[2, 5, 10, 30].map((seconds) => ({ value: seconds, label: t('history:app.status.seconds', { "count": seconds }) }))} onChange={setLocalPollingIntervalSeconds} ariaLabel={t('history:app.status.selectPolling')} disabled={!localPollingEnabled}/></div></div><div className="auto-fetch-meta"><span>{t('history:app.status.lastFetch')}</span><strong>{lastFetchAt ? new Date(lastFetchAt).toLocaleTimeString(locale, { hour: '2-digit', minute: '2-digit' }) : t('history:app.status.neverFetched')}</strong></div><Button variant="secondary" className="auto-fetch-now" onClick={() => void handleFetch()} disabled={fetching || Boolean(activeOperation)}><RefreshCw size={13} className={fetching ? 'spin' : ''}/>{fetching ? t('history:app.sync.fetching') : t('history:app.shortcuts.fetch')}</Button></div>}</div>
+      </footer></> : <Suspense fallback={pageLoadingFallback}><RepositoryManagerPage recent={recentRepositories} favorites={favoriteRepositories} current={repository} opening={openingRepository} theme={theme} resolvedTheme={resolvedTheme} rounded={rounded} onToggleRounded={() => setRounded(nextRoundedPreference)} onToggleTheme={() => setTheme(nextThemePreference)} onBack={() => setRepositoryManagerOpen(false)} onOpen={(path) => void handleOpenRepositoryPath(path)} onRegister={registerRepository} onToggleFavorite={toggleFavorite} onForget={forgetRepository} onNotice={setRepositoryNotice}/>{startupHandoff}</Suspense>}
+      </AnimatedPage>}
+      {repository && !repositoryManagerOpen && !openingRepository && startupHandoff}
     </div>
-    <MotionPresence present={openingRepository && Boolean(repository)} className="repository-loading" role="status" aria-live="polite"><div><RefreshCw className="spin" size={22}/><strong>{t('history:app.progress.loadingRepo')}</strong><span>{t('history:app.progress.loadingRepoDetail')}</span></div></MotionPresence>
+    <MotionPresence present={openingRepository && !startupPending} className="repository-loading" role="status" aria-live="polite"><div className="repository-loading-card"><span className="repository-loading-icon" aria-hidden="true"><FolderGit2 size={21}/></span><div className="repository-loading-copy"><strong>{t('history:app.progress.loadingRepo')}</strong><span>{t('history:app.progress.loadingRepoDetail')}</span></div><div className="repository-loading-progress" aria-hidden="true"><span/></div></div></MotionPresence>
     <div className={`operation-indicator ${activeOperation ? 'visible' : ''} ${activeOperation?.key === 'cherry-pick' ? 'cherry-pick' : ''}`} role="status" aria-live="polite" aria-hidden={!activeOperation}>{activeOperation && <><RefreshCw className="spin" size={17}/><div><strong>{renderMessage(activeOperation.label, t)}</strong><span>{renderMessage(activeOperation.detail, t)}</span></div></>}</div>
-    <HistoryDrawer repositoryPath={repository?.path} filePath={historyTarget?.path ?? null} initialTab={historyTarget?.tab ?? 'history'} lineNumber={historyTarget?.line} revision={historyTarget?.revision} onClose={() => setHistoryTarget(null)}/>
-    <CreateBranchDialog open={Boolean(branchDialog)} prefix={branchDialog?.prefix} currentBranch={repository?.branch ?? ''} onClose={() => setBranchDialog(null)} onCreate={handleCreateBranch}/>
-    <RebaseDialog open={Boolean(rebaseDialog)} repository={repository} onto={rebaseDialog?.commit ?? null} targetLabel={rebaseDialog?.label ?? ''} onClose={() => setRebaseDialog(null)} onStart={startRebase}/>
-    <CherryPickDialog
+    {historyDrawerMounted && <Suspense fallback={null}><HistoryDrawer repositoryPath={repository?.path} filePath={historyTarget?.path ?? null} initialTab={historyTarget?.tab ?? 'history'} lineNumber={historyTarget?.line} revision={historyTarget?.revision} onClose={() => setHistoryTarget(null)}/></Suspense>}
+    {branchDialogMounted && <Suspense fallback={null}><CreateBranchDialog open={Boolean(branchDialog)} prefix={branchDialog?.prefix} currentBranch={repository?.branch ?? ''} onClose={() => setBranchDialog(null)} onCreate={handleCreateBranch}/></Suspense>}
+    {rebaseDialogMounted && <Suspense fallback={null}><RebaseDialog open={Boolean(rebaseDialog)} repository={repository} onto={rebaseDialog?.commit ?? null} targetLabel={rebaseDialog?.label ?? ''} onClose={() => setRebaseDialog(null)} onStart={startRebase}/></Suspense>}
+    {cherryPickDialogMounted && <Suspense fallback={null}><CherryPickDialog
       open={Boolean(cherryPickDialog)}
       commit={{ id: cherryPickDialog?.commit.id ?? '', title: cherryPickDialog?.commit.title ?? '', parents: cherryPickDialog?.parents ?? [] }}
       currentBranch={repository?.branch ?? ''}
       onClose={() => setCherryPickDialog(null)}
       onConfirm={confirmCherryPick}
-    />
-    <GitConfigDialog open={gitConfigOpen} onClose={() => setGitConfigOpen(false)} onNotice={setRepositoryNotice}/>
-    <CommandLogPanel open={commandLogOpen} onClose={() => setCommandLogOpen(false)}/>
+    /></Suspense>}
+    {gitConfigDialogMounted && <Suspense fallback={null}><GitConfigDialog open={gitConfigOpen} onClose={() => setGitConfigOpen(false)} onNotice={setRepositoryNotice}/></Suspense>}
+    {commandLogPanelMounted && <Suspense fallback={null}><CommandLogPanel open={commandLogOpen} onClose={() => setCommandLogOpen(false)}/></Suspense>}
     <ShortcutOverlay open={shortcutOpen} onClose={() => setShortcutOpen(false)}/>
     {confirmDialog}
     {repositoryNotice && <button className="app-notice" onMouseEnter={pauseRepositoryNotice} onMouseLeave={resumeRepositoryNotice} onFocus={pauseRepositoryNotice} onBlur={resumeRepositoryNotice} onClick={() => setRepositoryNotice(null)}>{renderMessage(repositoryNotice, t)}<X size={14}/></button>}

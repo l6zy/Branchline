@@ -1,29 +1,36 @@
 // @vitest-environment jsdom
 import { act, cleanup, fireEvent, screen, waitFor } from '@testing-library/react'
+import { I18nextProvider } from 'react-i18next'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
+import { TooltipProvider } from './components/tooltip'
 import { LocaleProvider } from './i18n/LocaleProvider'
 import { renderLocalized } from './test/renderLocalized'
 import App from './App'
-import { loadRepositoryStashFiles } from './repository'
+import { loadRepositoryStashFiles, type RepositorySnapshot } from './repository'
+import type { RecentRepository } from './features/repository/repositoryPersistence'
 
 vi.mock('./repository', async (importOriginal) => ({
   ...await importOriginal<typeof import('./repository')>(),
   loadRepositoryStashFiles: vi.fn().mockResolvedValue([{ path: 'saved-change.txt', type: 'M', add: 1, del: 0, staged: false, unstaged: false, incoming: false }]),
 }))
 
-const { repositoryFixture } = vi.hoisted(() => ({
+const { repositoryFixture, startupFixture } = vi.hoisted(() => ({
+  startupFixture: { repository: null as RepositorySnapshot | null, openingRepository: false, restoringRepository: null as RecentRepository | null },
   repositoryFixture: {
-    path: 'C:/repo', name: 'Project 原名', branch: 'feature/原名', commits: [], files: [], branches: ['main', 'feature/search', 'bugfix/parser'], remoteBranches: [], branchTracking: {}, worktrees: [], submodules: [], tags: [], stashes: [], ahead: 0, behind: 0, submoduleCount: 0,
+    path: 'C:/repo', name: 'Project 原名', branch: 'feature/原名', commits: [], files: [], branches: ['main', 'feature/search', 'bugfix/parser'], remoteBranches: [], branchTracking: {}, worktrees: [], submodules: [], tags: [], stashes: [], ahead: 0, behind: 0, worktreeCount: 0, submoduleCount: 0,
   },
 }))
 
 vi.mock('./features/repository/useRepositoryWorkspace', () => ({ useRepositoryWorkspace: () => ({
-  repository: repositoryFixture,
+  repository: startupFixture.repository,
   structureRepository: null, parentRepository: null, recentRepositories: [], favoriteRepositories: [],
-  openingRepository: false, restoringRepository: false, fetching: false, repositoryNotice: null,
+  openingRepository: startupFixture.openingRepository, restoringRepository: startupFixture.restoringRepository, fetching: false, repositoryNotice: null,
   applySnapshot: vi.fn(), setRepositoryNotice: vi.fn(), autoFetchEnabled: false,
 }) }))
 beforeEach(() => {
+  startupFixture.repository = repositoryFixture
+  startupFixture.openingRepository = false
+  startupFixture.restoringRepository = null
   Object.assign(repositoryFixture, {
     path: 'C:/repo', name: 'Project 原名', branch: 'feature/原名', commits: [], files: [], branches: ['main', 'feature/search', 'bugfix/parser'], remoteBranches: [], branchTracking: {}, worktrees: [], submodules: [], tags: [], stashes: [], ahead: 0, behind: 0, submoduleCount: 0,
   })
@@ -37,6 +44,32 @@ it('uses the rounded workbench default instead of the legacy preference', async 
   await renderLocalized(<LocaleProvider><App/></LocaleProvider>, 'en-US')
 
   expect(document.querySelector('.app-shell')?.classList.contains('theme-rounded')).toBe(true)
+})
+
+it('shows repository switching feedback only after the startup splash hands off', async () => {
+  startupFixture.repository = null
+  startupFixture.openingRepository = true
+  startupFixture.restoringRepository = { path: repositoryFixture.path, name: repositoryFixture.name, branch: repositoryFixture.branch, openedAt: 1 }
+  const onStartupReady = vi.fn()
+  const app = () => <LocaleProvider><App onStartupReady={onStartupReady}/></LocaleProvider>
+  const { container, i18n, rerender } = await renderLocalized(app(), 'en-US')
+  const update = () => rerender(<I18nextProvider i18n={i18n}><TooltipProvider>{app()}</TooltipProvider></I18nextProvider>)
+
+  expect(container.querySelector('.workspace-empty')).toBeNull()
+  expect(screen.queryByText('Loading repository')).toBeNull()
+  expect(onStartupReady).not.toHaveBeenCalled()
+
+  startupFixture.repository = repositoryFixture
+  startupFixture.restoringRepository = null
+  startupFixture.openingRepository = false
+  update()
+  expect(onStartupReady).toHaveBeenCalledOnce()
+
+  startupFixture.openingRepository = true
+  update()
+  expect(screen.getByText('Loading repository').closest('[role="status"]')).not.toBeNull()
+  expect(container.querySelector('.repository-loading-card')).not.toBeNull()
+  expect(container.querySelector('.repository-loading-progress > span')).not.toBeNull()
 })
 
 it('updates a large commit graph jump during the native scroll event', async () => {
@@ -70,6 +103,7 @@ it('opens an older stash in the commit graph with its details visible', async ()
   await renderLocalized(<LocaleProvider><App/></LocaleProvider>, 'en-US')
 
   fireEvent.click(screen.getByRole('button', { name: 'Stashes' }))
+  await screen.findByRole('button', { name: 'View in commit graph' }, { timeout: 5000 })
   fireEvent.click(screen.getByRole('button', { name: 'View in commit graph' }))
 
   expect(screen.getByRole('button', { name: /older saved work/ }).classList.contains('selected')).toBe(true)
@@ -103,7 +137,7 @@ it('places repository switching and the single manager entry in the titlebar', a
   expect(screen.queryByRole('button', { name: 'Repositories' })).toBeNull()
 
   fireEvent.click(screen.getByRole('button', { name: 'Repository manager' }))
-  expect(screen.getByRole('region', { name: 'Repository manager' })).toBeTruthy()
+  expect(await screen.findByRole('region', { name: 'Repository manager' })).toBeTruthy()
   expect(titlebar?.querySelector('.repo-switcher')).toBeNull()
 })
 

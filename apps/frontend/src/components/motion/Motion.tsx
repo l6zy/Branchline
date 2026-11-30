@@ -117,7 +117,7 @@ function ModalSurface({ className, kind, children }: { className: string; kind: 
   >{children}</motion.div>
 }
 
-export function AnimatedPage({ pageKey, order = 0, cacheScope, children, className = '', ...props }: HTMLMotionProps<'section'> & { pageKey: string; order?: number; cacheScope?: string; children: ReactNode }) {
+export function AnimatedPage({ pageKey, order = 0, cacheScope, children, className = '', skipNextTransition = false, ...props }: HTMLMotionProps<'section'> & { pageKey: string; order?: number; cacheScope?: string; children: ReactNode; skipNextTransition?: boolean }) {
   const navigationRef = useRef({ key: pageKey, order, direction: 1 })
   const previousNavigation = navigationRef.current
   const direction = pageKey === previousNavigation.key ? previousNavigation.direction : order < previousNavigation.order ? -1 : 1
@@ -126,7 +126,7 @@ export function AnimatedPage({ pageKey, order = 0, cacheScope, children, classNa
   }, [direction, order, pageKey])
   return <motion.section {...props} className={`motion-page-stack ${className}`}>
     {cacheScope === undefined ? <AnimatePresence initial={false} mode="sync" custom={direction}>
-      <PageLayer key={pageKey}>{children}</PageLayer>
+      <PageLayer key={pageKey} skipTransition={skipNextTransition}>{children}</PageLayer>
     </AnimatePresence> : <RetainedPages pageKey={pageKey} scope={cacheScope} direction={direction}>{children}</RetainedPages>}
   </motion.section>
 }
@@ -144,7 +144,7 @@ function RetainedPages({ pageKey, scope, direction, children }: { pageKey: strin
     cacheRef.current = nextCache
   }, [nextCache])
   return <AnimatePresence initial={false} mode="sync" custom={direction}>
-    {nextCache.pages.map((page) => <PageLayer key={JSON.stringify([nextCache.scope, page.key])} active={page.key === pageKey} retain>{page.children}</PageLayer>)}
+    {nextCache.pages.map((page) => <PageLayer key={JSON.stringify([nextCache.scope, page.key])} active={page.key === pageKey} navigationDirection={direction} retain>{page.children}</PageLayer>)}
   </AnimatePresence>
 }
 
@@ -158,27 +158,34 @@ function updateRetainedPage(cache: RetainedPageCache, pageKey: string, children:
   return { scope: cache.scope, clock, pages: pages.length > 4 ? pages.filter((page) => page !== oldest) : pages }
 }
 
-function PageLayer({ children, active = true, retain = false }: { children: ReactNode; active?: boolean; retain?: boolean }) {
+function PageLayer({ children, active = true, retain = false, navigationDirection, skipTransition = false }: { children: ReactNode; active?: boolean; retain?: boolean; navigationDirection?: number; skipTransition?: boolean }) {
   const reduced = useReducedMotion()
   const isPresent = useIsPresent()
   const parentActive = usePageActive()
   const visible = active && isPresent && parentActive
   const [hidden, setHidden] = useState(false)
+  const presenceDirection = usePresenceData() as number | undefined
+  const direction = (isPresent ? navigationDirection : undefined) ?? presenceDirection ?? 1
+  const [transition, setTransition] = useState<{ visible: boolean; direction: number; enterFrom?: number }>({ visible, direction })
+  // Capture direction when visibility changes so a later navigation can't redirect an exit.
+  if (transition.visible !== visible) {
+    setTransition({ visible, direction, enterFrom: visible && hidden ? direction * 10 : undefined })
+  }
   const visibleRef = useRef(visible)
   useIsomorphicLayoutEffect(() => {
     visibleRef.current = visible
     if (visible) setHidden(false)
   }, [visible])
-  const direction = (usePresenceData() as number | undefined) ?? 1
   const inertRef = useInertRef<HTMLElement>(visible)
-  const enter = { opacity: 1, x: 0, transition: reduced ? response.instant : { ...response.page, opacity: response.fadeIn } }
-  const exit = { opacity: 0, x: reduced ? 0 : direction * -12, transition: reduced ? response.instant : response.fadeOut }
+  const enterX = reduced || transition.enterFrom === undefined ? 0 : [transition.enterFrom, 0]
+  const enter = { opacity: 1, x: enterX, transition: reduced ? response.instant : { ...response.page, opacity: response.fadeIn } }
+  const exit = { opacity: 0, x: reduced ? 0 : transition.direction * -12, transition: reduced ? response.instant : response.fadeOut }
   return <motion.section
     ref={inertRef}
     className="motion-page"
     aria-hidden={!visible}
     style={{ pointerEvents: visible ? 'auto' : 'none', zIndex: visible ? 1 : 0, visibility: retain && hidden && !visible ? 'hidden' : undefined }}
-    initial={{ opacity: 0, x: reduced ? 0 : direction * 10 }}
+    initial={skipTransition ? false : { opacity: 0, x: reduced ? 0 : direction * 10 }}
     animate={visible ? enter : exit}
     exit={exit}
     onAnimationComplete={() => { if (retain && !visibleRef.current) setHidden(true) }}

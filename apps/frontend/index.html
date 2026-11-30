@@ -6,9 +6,60 @@
     <meta name="theme-color" content="#10151b" />
     <link rel="icon" type="image/svg+xml" href="/app-icon.svg" />
     <title>Branchline · Git 工作台</title>
+    <link id="startup-theme-tokens" rel="stylesheet" href="./src/styles/tokens.css" />
+    <link rel="stylesheet" href="./src/startup.css" />
+    <script>
+      try {
+        const preference = JSON.parse(localStorage.getItem('branchline.theme.v1') ?? 'null')
+        const dark = preference === 'dark' || (preference === 'system' && matchMedia('(prefers-color-scheme: dark)').matches)
+        document.documentElement.classList.toggle('theme-light', !dark)
+      } catch {
+        document.documentElement.classList.add('theme-light')
+      }
+    </script>
   </head>
   <body>
-    <div id="root"></div>
+    <div id="startup-screen"><section class="repository-startup-loading" role="status" aria-live="polite" aria-label="正在打开仓库" data-startup-label-en="Opening repository"><div class="repository-startup-content"><img class="repository-startup-mark" src="/app-icon.svg" alt="" aria-hidden="true"/><h1>Branchline</h1><p data-startup-restoring="正在恢复你的工作区" data-startup-restoring-en="Restoring your workspace" data-startup-preparing="正在准备你的工作区" data-startup-preparing-en="Preparing your workspace">正在恢复你的工作区</p><div class="repository-startup-project"><div class="repository-startup-project-info"><span class="repository-startup-folder" aria-hidden="true"><svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 20H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h3.9a2 2 0 0 1 1.69.9l.81 1.2a2 2 0 0 0 1.67.9H20a2 2 0 0 1 2 2v5"/><circle cx="13" cy="12" r="2"/><path d="M18 19c-2.8 0-5-2.2-5-5v8"/><circle cx="20" cy="19" r="2"/></svg></span><div><strong data-startup-repository-name data-placeholder="正在打开仓库" data-placeholder-en="Opening repository">正在打开仓库</strong><code data-startup-repository-path data-placeholder="读取仓库信息…" data-placeholder-en="Reading repository information…">读取仓库信息…</code></div></div><div class="repository-startup-progress" aria-hidden="true"><span/></div></div><div class="repository-startup-status"><svg class="spin" aria-hidden="true" xmlns="http://www.w3.org/2000/svg" width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M20 7v5h-5"/><path d="M4 17v-5h5"/><path d="M5.64 9a8 8 0 0 1 13.15-2.96L20 12M4 12l1.21 5.96A8 8 0 0 0 18.36 15"/></svg><span data-startup-history data-history-en="Reading branches and commit history">正在读取分支与提交记录</span></div></div></section></div><div id="root" inert></div>
+    <script>
+      try {
+        const preference = localStorage.getItem('branchline.locale.v1')
+        const languages = navigator.languages?.length ? navigator.languages : [navigator.language]
+        const systemLanguage = languages.find((language) => /^(zh|en)(-|$)/i.test(language))
+        const locale = preference === 'en-US' || preference === 'zh-CN'
+          ? preference
+          : systemLanguage?.toLowerCase().startsWith('en') ? 'en-US' : 'zh-CN'
+        const screen = document.querySelector('.repository-startup-loading')
+        const status = screen.querySelector('[data-startup-restoring]')
+        const repositoryName = screen.querySelector('[data-startup-repository-name]')
+        const repositoryPath = screen.querySelector('[data-startup-repository-path]')
+        const historyStatus = screen.querySelector('[data-startup-history]')
+        const normalizePath = (path) => path.replace(/[\\/]+$/, '').replace(/\//g, '\\').toLowerCase()
+        const recentValue = JSON.parse(localStorage.getItem('branchline.recentRepositories.v1') || '[]')
+        const recent = Array.isArray(recentValue)
+          ? recentValue.filter((item) => item && typeof item.name === 'string' && typeof item.path === 'string' && item.path.trim() && typeof item.branch === 'string' && typeof item.openedAt === 'number' && Number.isFinite(item.openedAt) && Math.abs(item.openedAt) <= 8.64e15).slice(0, 50)
+          : []
+        const startupPath = localStorage.getItem('branchline.startupRepository.v1')
+        let repository = startupPath ? recent.find((item) => normalizePath(item.path) === normalizePath(startupPath)) : null
+        if (!repository && recent.length) {
+          const latestPath = normalizePath(recent[0].path)
+          const parent = recent.filter((item) => {
+            const path = normalizePath(item.path)
+            return path !== latestPath && latestPath.startsWith(path + '\\')
+          }).sort((left, right) => normalizePath(left.path).length - normalizePath(right.path).length)[0]
+          repository = parent || recent[0]
+        }
+        screen.setAttribute('aria-label', locale === 'en-US' ? screen.dataset.startupLabelEn : '正在打开仓库')
+        status.textContent = locale === 'en-US'
+          ? repository ? status.dataset.startupRestoringEn : status.dataset.startupPreparingEn
+          : repository ? status.dataset.startupRestoring : status.dataset.startupPreparing
+        if (locale === 'en-US') historyStatus.textContent = historyStatus.dataset.historyEn
+        repositoryName.textContent = repository ? repository.name : repositoryName.dataset['placeholder' + (locale === 'en-US' ? 'En' : '')]
+        repositoryPath.textContent = repository ? repository.path : repositoryPath.dataset['placeholder' + (locale === 'en-US' ? 'En' : '')]
+        document.documentElement.lang = locale
+      } catch {
+        // Keep the initial recovery screen usable when browser storage is unavailable.
+      }
+    </script>
     <script type="module" src="/src/main.tsx"></script>
   </body>
 </html>

@@ -1,6 +1,7 @@
 // @vitest-environment jsdom
 import { act } from 'react'
 import { createRoot } from 'react-dom/client'
+import { waitFor } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { AnimatedModal, AnimatedPage, MotionPresence } from './Motion'
 
@@ -75,6 +76,47 @@ describe('MotionPresence', () => {
       expect(host.querySelector('.motion-page[aria-hidden="false"]')?.textContent).toBe(pageKey)
       expect(host.querySelectorAll('.motion-page[aria-hidden="false"]')).toHaveLength(1)
     }
+  })
+
+  it.each([undefined, 'repo'])('keeps an outgoing page moving in its original direction (cache scope: %s)', async (cacheScope) => {
+    host = document.createElement('div')
+    document.body.append(host)
+    root = createRoot(host)
+    const showPage = (pageKey: string, order: number) => {
+      act(() => root?.render(<AnimatedPage pageKey={pageKey} order={order} cacheScope={cacheScope}><button>{pageKey}</button></AnimatedPage>))
+    }
+    showPage('history', 0)
+    const history = host.querySelector<HTMLElement>('.motion-page')!
+    showPage('stash', 2)
+    showPage('changes', 1)
+
+    const changes = host.querySelector<HTMLElement>('.motion-page[aria-hidden="false"]')!
+    const stash = [...host.querySelectorAll<HTMLElement>('.motion-page')].find((page) => page.textContent === 'stash')!
+    expect(changes.style.transform).toBe('translateX(-10px)')
+    await waitFor(() => {
+      expect(history.style.transform).toBe('translateX(-12px)')
+      expect(stash.style.transform).toBe('translateX(12px)')
+    })
+  })
+
+  it('brings a cached page in from the side indicated by the current tab order', async () => {
+    host = document.createElement('div')
+    document.body.append(host)
+    root = createRoot(host)
+    const showPage = (pageKey: string, order: number) => {
+      act(() => root?.render(<AnimatedPage pageKey={pageKey} order={order} cacheScope="repo"><button>{pageKey}</button></AnimatedPage>))
+    }
+    showPage('stash', 2)
+    const stash = host.querySelector<HTMLElement>('.motion-page')!
+    showPage('history', 0)
+    await waitFor(() => expect(stash.style.visibility).toBe('hidden'))
+    expect(stash.style.transform).toBe('translateX(12px)')
+
+    showPage('compare', 3)
+    showPage('stash', 2)
+
+    expect(host.querySelector('.motion-page[aria-hidden="false"]')).toBe(stash)
+    await waitFor(() => expect(parseFloat(stash.style.transform.slice('translateX('.length))).toBeLessThan(-2), { interval: 10 })
   })
 
   it('portals dialogs outside transformed page layers', () => {

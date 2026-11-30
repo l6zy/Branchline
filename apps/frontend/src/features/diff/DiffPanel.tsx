@@ -22,6 +22,13 @@ export type DiffLineSide = 'old' | 'new'
 export type DiffImageSide = 'old' | 'new'
 export type DiffImageLoader = (filePath: string, side: DiffImageSide) => Promise<RepositoryImage | null>
 type PendingDiffJump = { edge: 'first' | 'last'; direction: -1 | 1; remaining: number }
+type DiffScrollAnchor = { index: number; offset: number }
+
+function diffEntryMetrics(heights: number[]) {
+  const offsets = [0]
+  for (const height of heights) offsets.push(offsets[offsets.length - 1] + height)
+  return { heights, offsets, total: offsets[offsets.length - 1] }
+}
 
 export function buildStagePatch(filePath: string, rows: RepositoryDiffLine[], fileType?: string, operation: 'stage' | 'restore' | 'unstage' = 'stage', sourceRows?: RepositoryDiffLine[], alignedRows?: readonly SplitDiffRow[]) {
   if (sourceRows) {
@@ -469,6 +476,10 @@ export function DiffPanel({ files, repositoryPath, wide, onWideChange, initialFi
   const [searchIndex, setSearchIndex] = useState(0)
   const [virtualScrollTop, setVirtualScrollTop] = useState(0)
   const [virtualViewportHeight, setVirtualViewportHeight] = useState(0)
+  const [wrapWidth, setWrapWidth] = useState(0)
+  const [wrapMeasurements, setWrapMeasurements] = useState<{ estimates: number[]; heights: Map<number, number> }>()
+  const pendingScrollAnchor = useRef<DiffScrollAnchor | null>(null)
+  const wrapContentRef = useRef<HTMLDivElement>(null)
   const [overviewCanScroll, setOverviewCanScroll] = useState(false)
   const [overviewBounds, setOverviewBounds] = useState({ top: 0, bottom: 0 })
   const searchInputRef = useRef<HTMLInputElement>(null)
@@ -624,19 +635,18 @@ export function DiffPanel({ files, repositoryPath, wide, onWideChange, initialFi
     return targets
   }, [sourceRows, splitEntries, unifiedEntries, view])
   const visibleEntryCount = view === 'unified' ? unifiedEntries.length : splitEntries.length
-  const virtualized = !wrap && visibleEntryCount > DIFF_VIRTUALIZATION_THRESHOLD
+  const virtualized = visibleEntryCount > DIFF_VIRTUALIZATION_THRESHOLD
+  const virtualWrap = virtualized && wrap
   const minimumRowHeight = view === 'unified' ? 22 : 20
   const virtualRowHeight = Math.max(minimumRowHeight, diffSplitRowHeight(diffFontSize, stageActionsEnabled))
   const blockActionCount = Number(canStage && Boolean(onStagePatch)) + Number(canStage && Boolean(onRestorePatch)) + Number(canUnstage)
   const actionEdgeSpace = blockActionCount ? diffActionEdgeSpace(virtualRowHeight, DIFF_BLOCK_ACTION_HEIGHT) : 0
-  const entryMetrics = useMemo(() => {
+  const fixedMetrics = useMemo(() => {
     const entries = view === 'unified' ? unifiedEntries : splitEntries
     const heights = entries.map((entry, index) => entry.kind === 'omitted'
       ? Math.max(DIFF_MIN_OMISSION_HEIGHT, virtualRowHeight * (index > 0 && index + 1 < entries.length ? 2 : 1))
       : virtualRowHeight)
-    const offsets = [0]
-    heights.forEach((height) => offsets.push(offsets[offsets.length - 1] + height))
-    return { heights, offsets, total: offsets[offsets.length - 1] ?? 0 }
+    return diffEntryMetrics(heights)
   }, [splitEntries, unifiedEntries, view, virtualRowHeight])
   // Anchor each action stack at the visual center of its whole change block.
   // The stack is positioned outside row flow, so larger buttons never stretch code.
@@ -647,7 +657,7 @@ export function DiffPanel({ files, repositoryPath, wide, onWideChange, initialFi
       : entry.kind === 'row' && Boolean((entry.row.left && entry.row.left.kind !== 'same') || (entry.row.right && entry.row.right.kind !== 'same')))
     const anchors = new Map<number, { center: number; toolbarCenter: number; height: number }>()
     const toolbarHalfHeight = blockActionCount * 20 / 2
-    const offsets = entryMetrics.offsets
+    const offsets = fixedMetrics.offsets
     for (let start = 0; start < changed.length; start++) {
       if (!changed[start]) continue
       let end = start
@@ -661,25 +671,53 @@ export function DiffPanel({ files, repositoryPath, wide, onWideChange, initialFi
       start = end
     }
     return anchors
-  }, [unifiedEntries, splitEntries, view, virtualRowHeight, virtualized, blockActionCount, actionEdgeSpace, entryMetrics])
+  }, [unifiedEntries, splitEntries, view, blockActionCount, actionEdgeSpace, fixedMetrics])
+  const wrapEstimates = useMemo(() => {
+    if (!virtualWrap) return fixedMetrics.heights
+    // Estimate offscreen heights from the available code width. The mounted
+    // rows supply their actual heights, including word breaks and controls.
+    const characterWidth = diffFontSize * 0.6
+    const contentWidth = wrapWidth - (stageActionsEnabled ? 32 : 0)
+    const sideWidth = view === 'split' ? contentWidth / 2 : contentWidth
+    const actionWidth = stageActionsEnabled ? 26 : view === 'split' ? 22 : 2 * characterWidth
+    const gutter = (lineNumberDigits + 1.8) * characterWidth + actionWidth + 18
+    const columns = wrapWidth ? Math.max(1, Math.round((sideWidth - gutter) / characterWidth)) : Infinity
+    const entries = view === 'unified' ? unifiedEntries : splitEntries
+    return entries.map((entry, index) => {
+      if (entry.kind === 'omitted') return index > 0 && index + 1 < entries.length ? 48 : 24
+      const length = entry.kind === 'line' ? entry.row.code.length : Math.max(entry.row.left?.code.length ?? 0, entry.row.right?.code.length ?? 0)
+      const actionsHeight = blockActionAnchors.has(index) && blockActionCount ? 22 * blockActionCount + 2 : 0
+      return Math.max(virtualRowHeight * Math.max(1, Math.ceil(length / columns)), actionsHeight)
+    })
+  }, [virtualWrap, fixedMetrics, view, diffFontSize, wrapWidth, stageActionsEnabled, lineNumberDigits, unifiedEntries, splitEntries, blockActionAnchors, blockActionCount, virtualRowHeight])
+  const wrapMetrics = useMemo(() => virtualWrap ? diffEntryMetrics(wrapEstimates) : fixedMetrics, [virtualWrap, wrapEstimates, fixedMetrics])
+  const entryMetrics = useMemo(() => {
+    if (!virtualWrap || wrapMeasurements?.estimates !== wrapEstimates) return wrapMetrics
+    const heights = wrapEstimates.slice()
+    for (const [index, height] of wrapMeasurements.heights) heights[index] = height
+    return diffEntryMetrics(heights)
+  }, [virtualWrap, wrapMetrics, wrapEstimates, wrapMeasurements])
   const canRenderLoadedRows = shouldRenderLoadedRows(usesLoader, loadedFileIdentity, activeFileIdentity)
-  const virtualStart = virtualized ? Math.max(0, entryIndexAtOffset(entryMetrics.offsets, virtualScrollTop) - DIFF_VIRTUAL_OVERSCAN) : 0
+  const getAnchorTop = ({ index, offset }: DiffScrollAnchor) => Math.max(0, (entryMetrics.offsets[index] ?? 0) + Math.min(offset, (entryMetrics.heights[index] ?? 1) - 1))
+  const scrollAnchor = pendingScrollAnchor.current
+  const renderScrollTop = scrollAnchor ? getAnchorTop(scrollAnchor) : virtualScrollTop
+  const virtualStart = virtualized ? Math.max(0, entryIndexAtOffset(entryMetrics.offsets, renderScrollTop) - DIFF_VIRTUAL_OVERSCAN) : 0
   const virtualEnd = virtualized
-    ? Math.min(visibleEntryCount, entryIndexAtOffset(entryMetrics.offsets, virtualScrollTop + virtualViewportHeight) + DIFF_VIRTUAL_OVERSCAN + 1)
+    ? Math.min(visibleEntryCount, entryIndexAtOffset(entryMetrics.offsets, renderScrollTop + virtualViewportHeight) + DIFF_VIRTUAL_OVERSCAN + 1)
     : visibleEntryCount
   const virtualTopHeight = virtualized ? entryMetrics.offsets[virtualStart] : 0
-  const virtualBottomHeight = Math.max(0, entryMetrics.total - (entryMetrics.offsets[virtualEnd] ?? entryMetrics.total)) + actionEdgeSpace
-  const splitTotalHeight = entryMetrics.total + actionEdgeSpace
+  const virtualBottomHeight = Math.max(0, entryMetrics.total - (entryMetrics.offsets[virtualEnd] ?? entryMetrics.total)) + (wrap ? 0 : actionEdgeSpace)
+  const splitTotalHeight = fixedMetrics.total + actionEdgeSpace
   const overviewEntries = useMemo<DiffOverviewEntry[]>(() => {
     if (view === 'unified') {
-      return [...(activeScope === 'changes' && !usesLoader ? [{ kind: 'same' as const, height: 24 }] : []), ...unifiedEntries.map((entry, index) => ({ kind: entry.kind === 'line' ? entry.row.kind : 'same' as const, height: entryMetrics.heights[index] ?? virtualRowHeight })), ...(actionEdgeSpace ? [{ kind: 'same' as const, height: actionEdgeSpace }] : [])]
+      return [...(activeScope === 'changes' && !usesLoader ? [{ kind: 'same' as const, height: 24 }] : []), ...unifiedEntries.map((entry, index) => ({ kind: entry.kind === 'line' ? entry.row.kind : 'same' as const, height: wrapMetrics.heights[index] ?? virtualRowHeight })), ...(actionEdgeSpace && !wrap ? [{ kind: 'same' as const, height: actionEdgeSpace }] : [])]
     }
     const entries: DiffOverviewEntry[] = splitEntries.map((entry, index) => entry.kind === 'row'
-      ? { oldKind: entry.row.left?.kind ?? 'same', newKind: entry.row.right?.kind ?? 'same', height: entryMetrics.heights[index] ?? virtualRowHeight }
-      : { oldKind: 'same', newKind: 'same', height: entryMetrics.heights[index] ?? virtualRowHeight })
-    if (actionEdgeSpace) entries.push({ oldKind: 'same', newKind: 'same', height: actionEdgeSpace })
+      ? { oldKind: entry.row.left?.kind ?? 'same', newKind: entry.row.right?.kind ?? 'same', height: wrapMetrics.heights[index] ?? virtualRowHeight }
+      : { oldKind: 'same', newKind: 'same', height: wrapMetrics.heights[index] ?? virtualRowHeight })
+    if (actionEdgeSpace && !wrap) entries.push({ oldKind: 'same', newKind: 'same', height: actionEdgeSpace })
     return entries
-  }, [activeScope, splitEntries, unifiedEntries, usesLoader, view, virtualRowHeight, virtualized, actionEdgeSpace, entryMetrics])
+  }, [activeScope, splitEntries, unifiedEntries, usesLoader, view, virtualRowHeight, wrap, actionEdgeSpace, wrapMetrics])
   const overviewMarkers = useMemo(() => diffOverviewMarkers(overviewEntries, view), [overviewEntries, view])
   const searchMatches = useMemo(() => {
     const query = searchQuery.trim().toLowerCase()
@@ -822,6 +860,9 @@ export function DiffPanel({ files, repositoryPath, wide, onWideChange, initialFi
     const height = pane.clientHeight
     const buffer = DIFF_SCROLL_BUFFER_ROWS * virtualRowHeight
     if (hasScrollBuffer(top, height, virtualTopHeight, entryMetrics.offsets[virtualEnd], entryMetrics.total, buffer)) return
+    if (virtualWrap && top > 0 && top >= pane.scrollHeight - height) {
+      pendingScrollAnchor.current = { index: visibleEntryCount, offset: -height }
+    }
     flushSync(() => {
       setVirtualViewportHeight(height)
       setVirtualScrollTop(top)
@@ -830,6 +871,25 @@ export function DiffPanel({ files, repositoryPath, wide, onWideChange, initialFi
   const setPaneScrollTop = (pane: HTMLDivElement, top: number) => {
     pane.scrollTop = top
     if (view === 'split') pane.style.setProperty('--split-scroll-top', `${pane.scrollTop}px`)
+  }
+  const scrollAnchorAt = (top: number): DiffScrollAnchor => {
+    const index = entryIndexAtOffset(entryMetrics.offsets, top)
+    return { index, offset: top - entryMetrics.offsets[index] }
+  }
+  const scrollToWrapAnchor = (pane: HTMLDivElement, anchor: DiffScrollAnchor) => {
+    setPaneScrollTop(pane, getAnchorTop(anchor))
+    updateOverviewViewport()
+    if (pane.scrollTop === virtualScrollTop) return
+    pendingScrollAnchor.current = anchor
+    setVirtualScrollTop(pane.scrollTop)
+  }
+  const toggleWrap = () => {
+    const pane = activeScrollPane()
+    if (virtualized && pane) {
+      pendingScrollAnchor.current = scrollAnchorAt(pane.scrollTop)
+      setWrapWidth(pane.clientWidth)
+    }
+    setWrap(!wrap)
   }
   const handleDiffScroll = (event: UIEvent<HTMLDivElement>) => {
     const pane = event.currentTarget
@@ -852,6 +912,48 @@ export function DiffPanel({ files, repositoryPath, wide, onWideChange, initialFi
     const maxTop = Math.max(0, track.clientHeight - thumb.height)
     track.setAttribute('aria-valuenow', String(maxTop > 0 ? Math.round(thumb.top / maxTop * 100) : 0))
   }
+  useLayoutEffect(() => {
+    if (!pendingScrollAnchor.current) return
+    const pane = activeScrollPane()
+    pendingScrollAnchor.current = null
+    if (!pane) return
+    setPaneScrollTop(pane, renderScrollTop)
+    setVirtualScrollTop(pane.scrollTop)
+    updateOverviewViewport()
+  })
+  useLayoutEffect(() => {
+    const content = wrapContentRef.current
+    const pane = activeScrollPane()
+    if (!virtualWrap || !content || !pane) return
+    const rows = Array.from(content.children)
+    const update = () => {
+      // A split layout change can replace the scroller before restoring its position.
+      const top = pane.scrollTop >= virtualTopHeight && pane.scrollTop < entryMetrics.offsets[virtualEnd]
+        ? pane.scrollTop
+        : renderScrollTop
+      if (pane.clientWidth !== wrapWidth) {
+        pendingScrollAnchor.current = scrollAnchor ?? scrollAnchorAt(top)
+        setWrapWidth(pane.clientWidth)
+        return
+      }
+      let heights: Map<number, number> | undefined
+      rows.forEach((row, index) => {
+        const height = row.getBoundingClientRect().height
+        const entryIndex = virtualStart + index
+        if (!height || height === entryMetrics.heights[entryIndex]) return
+        heights ??= new Map(wrapMeasurements?.estimates === wrapEstimates ? wrapMeasurements.heights : undefined)
+        heights.set(entryIndex, height)
+      })
+      if (!heights) return
+      pendingScrollAnchor.current = scrollAnchor ?? scrollAnchorAt(top)
+      setWrapMeasurements({ estimates: wrapEstimates, heights })
+    }
+    update()
+    const observer = new ResizeObserver(update)
+    observer.observe(pane)
+    rows.forEach((row) => observer.observe(row))
+    return () => observer.disconnect()
+  }, [virtualWrap, canRenderLoadedRows, diffError, showImagePreview, virtualStart, virtualEnd, entryMetrics, wrapWidth, wrapEstimates, wrapMeasurements])
   const queueOverviewViewport = () => {
     if (!overviewViewportRef.current || overviewPending.current) return
     overviewPending.current = true
@@ -879,9 +981,15 @@ export function DiffPanel({ files, repositoryPath, wide, onWideChange, initialFi
   const applyOverviewScrollTarget = (target: number) => {
     const pane = activeScrollPane()
     if (!pane) return
-    // Keep the destination rows mounted when the custom thumb moves the pane.
-    updateVirtualWindow(pane, target)
+    if (virtualWrap && target > 0 && target >= pane.scrollHeight - pane.clientHeight) {
+      // Anchor to the end of the content as newly mounted rows change height.
+      scrollToWrapAnchor(pane, { index: visibleEntryCount, offset: -pane.clientHeight })
+      return
+    }
+    if (!virtualWrap) updateVirtualWindow(pane, target)
     setPaneScrollTop(pane, target)
+    // Wrapped rows can change the scroll height as soon as they mount.
+    if (virtualWrap) updateVirtualWindow(pane, pane.scrollTop)
     updateOverviewViewport()
   }
   const scrollOverviewTo = (clientY: number, element: HTMLDivElement) => {
@@ -953,6 +1061,10 @@ export function DiffPanel({ files, repositoryPath, wide, onWideChange, initialFi
     if (!pane) return
     const max = Math.max(0, pane.scrollHeight - pane.clientHeight)
     if (max === 0) return
+    if (virtualWrap) {
+      scrollToWrapAnchor(pane, { index: rowIndex, offset: -pane.clientHeight / 2 })
+      return
+    }
     if (virtualized) {
       const offset = entryMetrics.offsets[rowIndex] ?? rowIndex * virtualRowHeight
       const top = Math.max(0, Math.min(max, offset - pane.clientHeight / 2))
@@ -1119,8 +1231,9 @@ export function DiffPanel({ files, repositoryPath, wide, onWideChange, initialFi
     </div>
   }
   const renderWrapSplit = () => <div ref={setSplitScroller} className="split-diff-panes split-wrap-panes" onScroll={handleDiffScroll}>
-    <div className={`split-wrap-list${stageActionsEnabled ? ' with-actions' : ''}`}>
-      {splitEntries.map((entry, index) => {
+    <div ref={wrapContentRef} className={`split-wrap-list${stageActionsEnabled ? ' with-actions' : ''}`} style={{ paddingTop: virtualTopHeight, paddingBottom: virtualBottomHeight }}>
+      {splitEntries.slice(virtualStart, virtualEnd).map((entry, visibleIndex) => {
+        const index = virtualStart + visibleIndex
         if (entry.kind === 'omitted') return <div className="split-wrap-omission" key={`wrap-omitted-${index}`}>{(() => { const next = splitEntries[index + 1]; const nextRow = next?.kind === 'row' ? next.row.left ?? next.row.right : undefined; return renderOmission(entry, `wrap-omitted-${index}`, next?.kind === 'row', splitEntries[index - 1]?.kind === 'row', nextRow ? sourceIndexMap.get(nextRow) : undefined) })()}</div>
         const row = entry.row.left ?? entry.row.right
         const sourceIndex = row ? sourceIndexMap.get(row) ?? -1 : -1
@@ -1171,7 +1284,7 @@ export function DiffPanel({ files, repositoryPath, wide, onWideChange, initialFi
       {!fileContentOnly && !showImagePreview && <div className="segmented icon-segmented diff-scope"><Tooltip content={t('diff:view.fullFile')}><button className={activeScope === 'file' ? 'active' : ''} onClick={() => setScope('file')} aria-label={t('diff:view.fullFile')}><FileText size={14}/></button></Tooltip><Tooltip content={t('diff:view.changes')}><button className={activeScope === 'changes' ? 'active' : ''} onClick={() => setScope('changes')} aria-label={t('diff:view.changes')}><ScanText size={14}/></button></Tooltip></div>}
       {!fileContentOnly && !showImagePreview && activeScope === 'changes' && <Tooltip content={t('diff:context.hint')}><label className="diff-context-control"><span>{t('diff:context.label')}</span><input type="number" min={0} max={100} step={1} value={contextLineCount} aria-label={t('diff:context.lines')} onChange={(event) => setContextLineCount(Math.trunc(Math.max(0, Math.min(100, Number(event.currentTarget.value) || 0))))}/></label></Tooltip>}
       {!fileContentOnly && !showImagePreview && <Tooltip content={showWhitespace ? t('diff:whitespace.hide') : t('diff:whitespace.show')}><button type="button" className={`diff-whitespace-toggle ${showWhitespace ? 'active' : ''}`} onClick={() => setShowWhitespace((value) => !value)} aria-label={t('diff:whitespace.show')} aria-pressed={showWhitespace}><Pilcrow size={13}/></button></Tooltip>}
-      {!fileContentOnly && !showImagePreview && <Tooltip content={wrap ? t('diff:wrap.disable') : t('diff:wrap.enable')}><button type="button" className={`diff-whitespace-toggle diff-wrap-toggle ${wrap ? 'active' : ''}`} onClick={() => setWrap((value) => !value)} aria-label={wrap ? t('diff:wrap.disable') : t('diff:wrap.enable')} aria-pressed={wrap}><WrapText size={13}/></button></Tooltip>}
+      {!fileContentOnly && !showImagePreview && <Tooltip content={wrap ? t('diff:wrap.disable') : t('diff:wrap.enable')}><button type="button" className={`diff-whitespace-toggle diff-wrap-toggle ${wrap ? 'active' : ''}`} onClick={toggleWrap} aria-label={wrap ? t('diff:wrap.disable') : t('diff:wrap.enable')} aria-pressed={wrap}><WrapText size={13}/></button></Tooltip>}
       {!showImagePreview && <div className="segmented icon-segmented"><Tooltip content={t('diff:view.unified')}><button className={view === 'unified' ? 'active' : ''} onClick={() => setView('unified')} aria-label={t('diff:view.unified')}><AlignJustify size={14}/></button></Tooltip><Tooltip content={t('diff:view.split')}><button className={view === 'split' ? 'active' : ''} onClick={() => setView('split')} aria-label={t('diff:view.split')}><Columns2 size={14}/></button></Tooltip></div>}
       {activeIsSvg && imagePreviewAvailable && <div className="segmented icon-segmented diff-image-view"><Tooltip content={t('diff:image.previewHint')}><button type="button" className={imageMode === 'preview' ? 'active' : ''} onClick={() => setImageMode('preview')} aria-label={t('diff:image.preview')} aria-pressed={imageMode === 'preview'}><ImageIcon size={14}/></button></Tooltip><Tooltip content={t('diff:image.sourceHint')}><button type="button" className={imageMode === 'source' ? 'active' : ''} onClick={() => setImageMode('source')} aria-label={t('diff:image.source')} aria-pressed={imageMode === 'source'}><FileCode2 size={14}/></button></Tooltip></div>}
       {showImagePreview && <div className="diff-font-controls diff-image-zoom-controls"><Tooltip content={t('diff:image.zoomOutHint')}><button type="button" onClick={() => setImageZoom((value) => Math.max(MIN_IMAGE_ZOOM, value - IMAGE_ZOOM_STEP))} disabled={imageZoom <= MIN_IMAGE_ZOOM} aria-label={t('diff:image.zoomOut')}><ZoomOut size={13}/></button></Tooltip><Tooltip content={t('diff:image.zoomResetHint')}><button type="button" className="diff-font-size" onClick={() => setImageZoom(100)} aria-label={t('diff:image.zoomReset')}>{numbers.format(imageZoom)}%</button></Tooltip><Tooltip content={t('diff:image.zoomInHint')}><button type="button" onClick={() => setImageZoom((value) => Math.min(MAX_IMAGE_ZOOM, value + IMAGE_ZOOM_STEP))} disabled={imageZoom >= MAX_IMAGE_ZOOM} aria-label={t('diff:image.zoomIn')}><ZoomIn size={13}/></button></Tooltip></div>}
@@ -1192,7 +1305,7 @@ export function DiffPanel({ files, repositoryPath, wide, onWideChange, initialFi
           {diffLoading && !canRenderLoadedRows && <div className="diff-message">{t('diff:panel.loading')}</div>}
           {diffError && <div className="diff-message error">{renderMessage(diffError, t)}</div>}
           {!diffLoading && !diffError && visibleEntryCount === 0 && <div className="diff-message">{t('diff:panel.noTextDiff')}</div>}
-          {canRenderLoadedRows && !diffError && view === 'unified' && <div className={`unified-diff-pane${wrap ? ' wrap' : ''}`} ref={codeDiffRef} onScroll={handleDiffScroll}><div className={`unified-diff-content${virtualized ? ' virtual-diff-list' : ''}`} style={{ paddingTop: virtualized ? virtualTopHeight : undefined, paddingBottom: virtualBottomHeight }}>{unifiedEntries.slice(virtualStart, virtualEnd).map((entry, index) => renderUnifiedEntry(entry, index + virtualStart))}</div></div>}
+          {canRenderLoadedRows && !diffError && view === 'unified' && <div className={`unified-diff-pane${wrap ? ' wrap' : ''}`} ref={codeDiffRef} onScroll={handleDiffScroll}><div ref={wrap ? wrapContentRef : undefined} className={`unified-diff-content${virtualized ? ' virtual-diff-list' : ''}`} style={{ paddingTop: virtualized ? virtualTopHeight : undefined, paddingBottom: virtualBottomHeight }}>{unifiedEntries.slice(virtualStart, virtualEnd).map((entry, index) => renderUnifiedEntry(entry, index + virtualStart))}</div></div>}
           {canRenderLoadedRows && !diffError && view === 'split' && (wrap ? renderWrapSplit() : <div ref={setSplitScroller} className="split-diff-panes" onScroll={handleDiffScroll}>
             <div className="split-diff-viewport">
               <div className="split-diff-pane split-left" aria-label={t('diff:code.old')}><div className={`split-diff-content${virtualized ? ' virtual-diff-list' : ''}`} style={{ paddingTop: virtualized ? virtualTopHeight : undefined, paddingBottom: virtualBottomHeight }}>{splitEntries.slice(virtualStart, virtualEnd).map((entry, index) => renderSplitEntry(entry, index + virtualStart, 'old'))}</div></div>

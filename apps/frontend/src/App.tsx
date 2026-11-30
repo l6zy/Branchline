@@ -9,6 +9,8 @@ import { lazy, Suspense, useCallback, useDeferredValue, useEffect, useLayoutEffe
 import { flushSync } from 'react-dom'
 import { hasScrollBuffer } from './virtualScroll'
 import { getCurrentWindow } from '@tauri-apps/api/window'
+import { getVersion } from '@tauri-apps/api/app'
+import { openUrl } from '@tauri-apps/plugin-opener'
 import { AnimatePresence, motion, useIsPresent, useReducedMotion } from 'motion/react'
 import { useDebouncedValue } from './hooks/useDebouncedValue'
 import { applyRepositoryStash, cherryPickRepositoryCommit, createRepositoryBranch, createRepositoryTag, deleteBranchPrefix, deleteRepositoryBranch, dropRepositoryStash, loadFileCommitDiff, loadRepository, loadRepositoryFileImage, loadRepositoryHistory, loadRepositoryCommitFiles, loadRepositoryCommitFileContent, loadRepositoryCommitTreeFiles, loadRepositoryCommitStats, loadRepositoryFileDiff, loadRepositoryStashFileDiff, loadRepositoryStashFiles, mergeRepositoryReference, previewBranchPrefix, pullRepositoryBranch, pushRepository, pushRepositoryBranch, rebaseRepositoryOnto, resetRepositoryToCommit, revertRepositoryCommit, switchRepositoryBranch, undoLastCommit, type RepositoryCommitStats, type RepositoryDiffLine, type RepositoryFile, type RepositorySnapshot } from './repository'
@@ -50,6 +52,7 @@ import { findReferenceCommit } from './features/history/referenceNavigation'
 import { formatLocalDateTime } from './dateTime'
 import { isAutoPullBranchSettings, toggleAutoPullBranch as toggleConfiguredAutoPullBranch } from './features/repository/branchSwitch'
 import { useAutoFastForward } from './features/repository/useAutoFastForward'
+import { checkForUpdate, type AvailableUpdate } from './updateCheck'
 import { isBooleanRecord, usePersistentState } from './persistentState'
 import { isRoundedPreference, isThemePreference, nativeWindowTheme, nextRoundedPreference, nextThemePreference, resolveTheme, type ThemePreference } from './themePreference'
 import { DEFAULT_HISTORY_COLUMN_WIDTHS, DEFAULT_HISTORY_VISIBLE_COLUMNS, isHistoryColumnWidths, isHistoryVisibleColumns } from './features/history/historyColumns'
@@ -786,6 +789,15 @@ export default function App() {
   const [timeFilter, setTimeFilter] = useState<TimeFilter>('all')
   const [filterMenu, setFilterMenu] = useState<{ kind: 'branch' | 'time'; x: number; y: number } | null>(null)
   const [notificationOpen, setNotificationOpen] = useState(false)
+  const [availableUpdate, setAvailableUpdate] = useState<AvailableUpdate | null>(null)
+  useEffect(() => {
+    let active = true
+    void getVersion()
+      .then((version) => checkForUpdate(version))
+      .then((update) => { if (active) setAvailableUpdate(update) })
+      .catch(() => undefined)
+    return () => { active = false }
+  }, [])
   const notificationButtonRef = useRef<HTMLButtonElement>(null)
   const notificationPopoverRef = useRef<HTMLDivElement>(null)
   const [globalMenu, setGlobalMenu] = useState<{ x: number; y: number } | null>(null)
@@ -1660,6 +1672,7 @@ export default function App() {
             </ContextMenu>}
             {notificationOpen && <div ref={notificationPopoverRef} className="notification-popover">
               <div className="popover-heading"><strong>{t('history:app.notifications.heading')}</strong><Tooltip content={t('history:app.notifications.close')}><button onClick={() => setNotificationOpen(false)} aria-label={t('history:app.notifications.close')}><X size={13}/></button></Tooltip></div>
+              {availableUpdate && <button type="button" className="notification-item notification-item-button unread" onClick={() => { void openUrl(availableUpdate.url).catch(() => undefined) }}><span/><div><strong>{t('history:app.notifications.updateAvailable')}</strong><small>{t('history:app.notifications.updateVersion', { version: availableUpdate.version })}</small></div></button>}
               <div className="notification-item unread"><span/><div><strong>{repository ? t('history:app.notifications.healthy') : t('history:app.sidebar.noRepository')}</strong><small>{repository ? t('history:app.notifications.tracking', { "branch": repository.branch, "ahead": repository.ahead, "behind": repository.behind }) : t('history:app.notifications.openHint')}</small></div></div>
               <div className="notification-item"><span/><div><strong>{repository ? (autoFetchEnabled ? t('history:app.notifications.autoEnabled') : t('history:app.notifications.autoDisabled')) : t('history:app.notifications.autoWaiting')}</strong><small>{repository ? (autoFetchEnabled ? t('history:app.notifications.autoInterval', { "fetchIntervalMinutes": fetchIntervalMinutes }) : t('history:app.notifications.enableHint')) : t('history:app.notifications.autoOpenHint')}</small></div></div>
               <div className="notification-item"><span/><div><strong>{t('history:app.notifications.submodules')}</strong><small>{repository ? t('history:app.notifications.submoduleCount', { "count": repository.submoduleCount }) : t('history:app.notifications.noData')}</small></div></div>

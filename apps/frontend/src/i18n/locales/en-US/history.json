@@ -413,6 +413,8 @@
       "view": "View notifications",
       "heading": "Notifications",
       "close": "Close notifications",
+      "updateAvailable": "A new version is available",
+      "updateVersion": "Version {{version}} · Click to view the release page",
       "healthy": "Repository is up to date",
       "tracking": "{{branch}}: {{ahead}} ahead, {{behind}} behind",
       "openHint": "Choose a local Git repository to get started",

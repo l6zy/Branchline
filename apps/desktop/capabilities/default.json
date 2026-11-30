@@ -11,6 +11,7 @@
     "core:window:allow-set-theme",
     "core:window:allow-start-dragging",
     "core:window:allow-toggle-maximize",
-    "dialog:allow-open"
+    "dialog:allow-open",
+    "opener:default"
   ]
 }

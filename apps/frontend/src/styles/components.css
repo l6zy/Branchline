@@ -287,6 +287,8 @@ kbd { padding: 2px 5px; border: 1px solid var(--kbd-border); border-radius: 4px;
 .popover-heading button:hover { color: var(--text); background: var(--panel-3); }
 
 .notification-item { min-height: 49px; padding: 7px 8px; display: grid; grid-template-columns: 7px minmax(0,1fr); align-items: start; gap: 8px; border-bottom: 1px solid var(--line-soft); }
+.notification-item-button { width: 100%; border: 0; color: inherit; background: transparent; text-align: left; font: inherit; cursor: pointer; }
+.notification-item-button:hover { background: var(--surface-hover); }
 
 .notification-item:last-child { border-bottom: 0; }
 

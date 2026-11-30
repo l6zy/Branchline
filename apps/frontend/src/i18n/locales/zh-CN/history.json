@@ -413,6 +413,8 @@
       "view": "查看通知",
       "heading": "通知",
       "close": "关闭通知",
+      "updateAvailable": "有新版本可用",
+      "updateVersion": "版本 {{version}} · 点击查看发布页面",
       "healthy": "仓库状态正常",
       "tracking": "{{branch}}：领先 {{ahead}}，落后 {{behind}}",
       "openHint": "选择本地 Git 仓库后开始使用",

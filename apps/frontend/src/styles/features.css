@@ -942,6 +942,38 @@
 
 .structure-heading-action { height: 32px; flex: 0 0 auto; }
 
+.about-dialog { width: min(500px, calc(100vw - 32px)); overflow: hidden; border: 1px solid var(--line); border-radius: 12px; color: var(--text); background: var(--panel); box-shadow: var(--shadow-dialog); animation: popIn .18s ease-out; }
+
+.about-dialog-heading { min-height: 78px; padding: 18px 18px 14px; display: grid; grid-template-columns: 42px minmax(0, 1fr) 30px; align-items: center; gap: 11px; border-bottom: 1px solid var(--line-soft); }
+
+.about-dialog-icon { width: 42px; height: 42px; display: grid; place-items: center; overflow: hidden; border-radius: 10px; background: var(--accent-dim); }
+
+.about-dialog-icon img { width: 100%; height: 100%; }
+
+.about-dialog-heading h2 { margin: 2px 0 0; color: var(--text); font-size: 18px; line-height: 24px; }
+
+.about-dialog-body { padding: 17px 18px 18px; display: grid; gap: 12px; }
+
+.about-dialog-description { margin: 0; color: var(--muted); font-size: 12px; line-height: 1.6; }
+
+.about-dialog-version, .about-dialog-update { padding: 11px 12px; display: flex; align-items: center; justify-content: space-between; gap: 12px; border: 1px solid var(--line-soft); border-radius: 8px; background: var(--panel-2); font-size: 12px; }
+
+.about-dialog-version { color: var(--muted); }
+
+.about-dialog-version code { color: var(--text); font: 12px var(--font-code); }
+
+.about-dialog-update-copy { min-width: 0; display: grid; gap: 3px; }
+
+.about-dialog-update-copy strong { color: var(--text); font-size: 12px; }
+
+.about-dialog-update-copy span { overflow: hidden; color: var(--muted); font-size: 11px; text-overflow: ellipsis; white-space: nowrap; }
+
+.about-dialog-update-copy span.error { color: var(--danger); }
+
+.about-dialog-update-actions { display: flex; flex: 0 0 auto; flex-wrap: wrap; justify-content: flex-end; gap: 8px; }
+
+.about-dialog-actions { display: flex; justify-content: flex-end; gap: 8px; padding-top: 3px; }
+
 .structure-heading-actions { display: flex; flex: 0 0 auto; gap: 7px; }
 
 .structure-detail-grid { margin-top: 14px; display: grid; grid-template-columns: minmax(0, 1.45fr) minmax(220px, .7fr); gap: 12px; align-items: start; }

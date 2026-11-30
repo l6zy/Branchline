@@ -45,6 +45,7 @@ import { isRoundedPreference, isThemePreference, nativeWindowTheme, nextRoundedP
 import { DEFAULT_HISTORY_COLUMN_WIDTHS, DEFAULT_HISTORY_VISIBLE_COLUMNS, isHistoryColumnWidths, isHistoryVisibleColumns } from './features/history/historyColumns'
 import { committerInitials, committerName, isHistoryCommitVisibleOnSelectedBranches, matchesCommitterFilter, reachableHistoryCommitIds, toggleFilterValue, unloadedHistoryBranches } from './features/history/historyFilters'
 import { acquireOperationLock, releaseOperationLock } from './features/operation/operationLock'
+import { AboutPage, type AboutUpdateState } from './features/about/AboutPage'
 import {
   Archive,
   AlertTriangle,
@@ -327,9 +328,10 @@ type SidebarProps = {
   onSelectView: (view: WorkspaceView) => void
   onSelectStructure: (selection: RepositoryStructureSelection) => void
   onOpenGitConfig: () => void
+  onOpenAbout: () => void
 }
 
-function Sidebar({ repository, structureRepository, openingRepository, activeView, structureSelection, onOpenRepository, onOpenRepositoryPath, onOpenSubmodulePath, onCreateBranch, onDeleteBranchPrefix, onJumpBranch, onSwitchBranch, onPullBranch, onPushBranch, onMergeBranch, onDeleteBranch, onCopyBranch, autoPullBranches, pullingBranches, onToggleAutoPullBranch, onSelectView, onSelectStructure, onOpenGitConfig }: SidebarProps) {
+function Sidebar({ repository, structureRepository, openingRepository, activeView, structureSelection, onOpenRepository, onOpenRepositoryPath, onOpenSubmodulePath, onCreateBranch, onDeleteBranchPrefix, onJumpBranch, onSwitchBranch, onPullBranch, onPushBranch, onMergeBranch, onDeleteBranch, onCopyBranch, autoPullBranches, pullingBranches, onToggleAutoPullBranch, onSelectView, onSelectStructure, onOpenGitConfig, onOpenAbout }: SidebarProps) {
   const { t, i18n } = useAppTranslation()
   const locale = (i18n.resolvedLanguage ?? 'zh-CN') as Locale
 
@@ -339,7 +341,7 @@ function Sidebar({ repository, structureRepository, openingRepository, activeVie
       <RepositoryStructureTree repository={structureRepository ?? repository} activePath={repository.path} selection={structureSelection} onSelect={onSelectStructure} onOpenPath={(path, kind) => { if (kind === 'submodule') onOpenSubmodulePath(path); else onOpenRepositoryPath(path) }}/>
       <div className="nav-section structure-tags-section"><button className={`nav-row ${activeView === 'tags' ? 'active' : ''}`} onClick={() => onSelectView('tags')}><Tag size={15}/><span>{t('history:app.navigation.tags')}</span><span className="nav-badge muted">{new Intl.NumberFormat(locale).format(repository.tags.length)}</span></button></div>
     </> : <div className="sidebar-empty-state"><FolderOpen size={24}/><strong>{t('history:app.sidebar.noRepository')}</strong><span>{t('history:app.sidebar.openHint')}</span><button onClick={onOpenRepository} disabled={openingRepository}>{openingRepository ? t('history:app.sidebar.opening') : t('history:app.sidebar.open')}</button></div>}</nav>
-    <div className="sidebar-footer"><Tooltip content={t('history:app.sidebar.openConfig')}><button className="profile" onClick={onOpenGitConfig}><Settings2 size={15}/><span>{t('history:app.sidebar.gitConfig')}</span><ChevronRight size={14}/></button></Tooltip></div>
+    <div className="sidebar-footer"><Tooltip content={t('history:app.sidebar.openConfig')}><button className="profile" onClick={onOpenGitConfig}><Settings2 size={15}/><span>{t('history:app.sidebar.gitConfig')}</span><ChevronRight size={14}/></button></Tooltip><Tooltip content={t('history:app.sidebar.about')}><button className="profile" onClick={onOpenAbout}><CircleDot size={15}/><span>{t('history:app.sidebar.about')}</span><ChevronRight size={14}/></button></Tooltip></div>
   </aside>
 }
 
@@ -801,14 +803,28 @@ export default function App({ onStartupReady }: { onStartupReady?: () => void })
   const [filterMenu, setFilterMenu] = useState<{ kind: 'branch' | 'time'; x: number; y: number } | null>(null)
   const [notificationOpen, setNotificationOpen] = useState(false)
   const [availableUpdate, setAvailableUpdate] = useState<AvailableUpdate | null>(null)
+  const [appVersion, setAppVersion] = useState('')
+  const [aboutOpen, setAboutOpen] = useState(false)
+  const [updateCheckState, setUpdateCheckState] = useState<AboutUpdateState>('idle')
   useEffect(() => {
     let active = true
     void getVersion()
-      .then((version) => checkForUpdate(version))
+      .then((version) => { if (active) setAppVersion(version); return checkForUpdate(version) })
       .then((update) => { if (active) setAvailableUpdate(update) })
       .catch(() => undefined)
     return () => { active = false }
   }, [])
+  const checkForAvailableUpdate = useCallback(async () => {
+    setUpdateCheckState('checking')
+    try {
+      const version = appVersion || await getVersion()
+      if (!appVersion) setAppVersion(version)
+      setAvailableUpdate(await checkForUpdate(version))
+      setUpdateCheckState('current')
+    } catch {
+      setUpdateCheckState('error')
+    }
+  }, [appVersion])
   const notificationButtonRef = useRef<HTMLButtonElement>(null)
   const notificationPopoverRef = useRef<HTMLDivElement>(null)
   const [globalMenu, setGlobalMenu] = useState<{ x: number; y: number } | null>(null)
@@ -1681,7 +1697,7 @@ export default function App({ onStartupReady }: { onStartupReady?: () => void })
     </div>
     {repository && !repositoryManagerOpen && <>
       <div id="sidebar-panel" className="sidebar-shell" ref={sidebarInertRef} aria-hidden={sidebarCollapsed}>
-        <Sidebar repository={repository} structureRepository={structureRepository} openingRepository={openingRepository} activeView={workspaceView} structureSelection={structureSelection} onOpenRepository={handleOpenRepository} onOpenRepositoryPath={handleOpenRepositoryPath} onOpenSubmodulePath={handleOpenSubmodulePath} onCreateBranch={openCreateBranchDialog} onDeleteBranchPrefix={(prefix) => void handleDeleteBranchPrefix(prefix)} onJumpBranch={handleJumpBranch} onSwitchBranch={(branch) => void handleSwitchBranch(branch)} onPullBranch={(branch) => void handlePullBranch(branch)} onPushBranch={(branch) => void handlePushBranch(branch)} onMergeBranch={(branch) => void handleMergeReference(branch)} onDeleteBranch={(branch) => void handleDeleteBranch(branch)} onCopyBranch={(branch) => void copyText(branch, message('history:app.notice.branchNameCopied', { "branch": branch }))} autoPullBranches={autoPullBranches} pullingBranches={pullingBranches} onToggleAutoPullBranch={toggleAutoPullBranch} onSelectView={(view) => { setRepositoryManagerOpen(false); setWorkspaceView(view) }} onSelectStructure={(selection) => { setRepositoryManagerOpen(false); setStructureSelection(selection); setWorkspaceView('structure') }} onOpenGitConfig={() => { setGitConfigDialogMounted(true); setGitConfigOpen(true) }}/>
+        <Sidebar repository={repository} structureRepository={structureRepository} openingRepository={openingRepository} activeView={workspaceView} structureSelection={structureSelection} onOpenRepository={handleOpenRepository} onOpenRepositoryPath={handleOpenRepositoryPath} onOpenSubmodulePath={handleOpenSubmodulePath} onCreateBranch={openCreateBranchDialog} onDeleteBranchPrefix={(prefix) => void handleDeleteBranchPrefix(prefix)} onJumpBranch={handleJumpBranch} onSwitchBranch={(branch) => void handleSwitchBranch(branch)} onPullBranch={(branch) => void handlePullBranch(branch)} onPushBranch={(branch) => void handlePushBranch(branch)} onMergeBranch={(branch) => void handleMergeReference(branch)} onDeleteBranch={(branch) => void handleDeleteBranch(branch)} onCopyBranch={(branch) => void copyText(branch, message('history:app.notice.branchNameCopied', { "branch": branch }))} autoPullBranches={autoPullBranches} pullingBranches={pullingBranches} onToggleAutoPullBranch={toggleAutoPullBranch} onSelectView={(view) => { setRepositoryManagerOpen(false); setWorkspaceView(view) }} onSelectStructure={(selection) => { setRepositoryManagerOpen(false); setStructureSelection(selection); setWorkspaceView('structure') }} onOpenGitConfig={() => { setGitConfigDialogMounted(true); setGitConfigOpen(true) }} onOpenAbout={() => { setRepositoryManagerOpen(false); setAboutOpen(true) }}/>
       </div>
       <span className={`panel-resizer sidebar-resizer ${sidebarCollapsed ? 'hidden' : ''} ${panelResizing === 'sidebar' ? 'active' : ''}`} role="separator" tabIndex={sidebarCollapsed ? -1 : 0} aria-hidden={sidebarCollapsed} aria-orientation="vertical" aria-valuemin={200} aria-valuemax={360} aria-valuenow={Math.round(sidebarWidth)} aria-controls="sidebar-panel" aria-label={t('history:app.layout.resizeSidebar')} onKeyDown={(event) => { const delta = getResizeDeltaFromKey(event, 'vertical'); if (delta) setSidebarWidth((value) => Math.min(360, Math.max(200, value + delta))) }} onPointerDown={(event) => beginPanelResize('sidebar', event)}/>
     </>}
@@ -1814,6 +1830,7 @@ export default function App({ onStartupReady }: { onStartupReady?: () => void })
     {gitConfigDialogMounted && <Suspense fallback={null}><GitConfigDialog open={gitConfigOpen} onClose={() => setGitConfigOpen(false)} onNotice={setRepositoryNotice}/></Suspense>}
     {commandLogPanelMounted && <Suspense fallback={null}><CommandLogPanel open={commandLogOpen} onClose={() => setCommandLogOpen(false)}/></Suspense>}
     <ShortcutOverlay open={shortcutOpen} onClose={() => setShortcutOpen(false)}/>
+    <AboutPage open={aboutOpen} version={appVersion} availableUpdate={availableUpdate} updateState={updateCheckState} onClose={() => setAboutOpen(false)} onCheckForUpdate={() => void checkForAvailableUpdate()}/>
     {confirmDialog}
     {repositoryNotice && <button className="app-notice" onMouseEnter={pauseRepositoryNotice} onMouseLeave={resumeRepositoryNotice} onFocus={pauseRepositoryNotice} onBlur={resumeRepositoryNotice} onClick={() => setRepositoryNotice(null)}>{renderMessage(repositoryNotice, t)}<X size={14}/></button>}
   </main>

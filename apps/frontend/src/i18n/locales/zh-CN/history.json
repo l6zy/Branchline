@@ -87,6 +87,7 @@
       "open": "打开仓库",
       "gitConfig": "本地 Git 配置",
       "openConfig": "打开本地 Git 配置",
+      "about": "关于 Branchline",
       "commandLog": "执行命令日志",
       "openLog": "查看执行命令日志",
       "expand": "展开左侧面板",

@@ -87,6 +87,7 @@
       "open": "Open repository",
       "gitConfig": "Local Git configuration",
       "openConfig": "Open local Git configuration",
+      "about": "About Branchline",
       "commandLog": "Command log",
       "openLog": "View command log",
       "expand": "Expand left panel",

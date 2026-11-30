@@ -27,8 +27,9 @@ describe('about page', () => {
     const onCheckForUpdate = vi.fn()
     await renderLocalized(<AboutPage open version="0.7.0" availableUpdate={null} updateState="idle" onClose={vi.fn()} onCheckForUpdate={onCheckForUpdate} />, 'en-US')
 
-    fireEvent.click(screen.getByRole('button', { name: 'Check for updates' }))
     expect(onCheckForUpdate).toHaveBeenCalledOnce()
+    fireEvent.click(screen.getByRole('button', { name: 'Check for updates' }))
+    expect(onCheckForUpdate).toHaveBeenCalledTimes(2)
 
     cleanup()
     await renderLocalized(<AboutPage open version="0.7.0" availableUpdate={{ version: '0.8.0', url: 'https://github.com/l6zy/Branchline/releases/tag/v0.8.0' }} updateState="current" onClose={vi.fn()} onCheckForUpdate={vi.fn()} />, 'en-US')

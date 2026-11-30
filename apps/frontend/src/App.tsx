@@ -76,6 +76,7 @@ import {
   GitFork,
   GitMerge,
   History,
+  Info,
   List,
   ListFilter,
   MoreHorizontal,
@@ -341,7 +342,7 @@ function Sidebar({ repository, structureRepository, openingRepository, activeVie
       <RepositoryStructureTree repository={structureRepository ?? repository} activePath={repository.path} selection={structureSelection} onSelect={onSelectStructure} onOpenPath={(path, kind) => { if (kind === 'submodule') onOpenSubmodulePath(path); else onOpenRepositoryPath(path) }}/>
       <div className="nav-section structure-tags-section"><button className={`nav-row ${activeView === 'tags' ? 'active' : ''}`} onClick={() => onSelectView('tags')}><Tag size={15}/><span>{t('history:app.navigation.tags')}</span><span className="nav-badge muted">{new Intl.NumberFormat(locale).format(repository.tags.length)}</span></button></div>
     </> : <div className="sidebar-empty-state"><FolderOpen size={24}/><strong>{t('history:app.sidebar.noRepository')}</strong><span>{t('history:app.sidebar.openHint')}</span><button onClick={onOpenRepository} disabled={openingRepository}>{openingRepository ? t('history:app.sidebar.opening') : t('history:app.sidebar.open')}</button></div>}</nav>
-    <div className="sidebar-footer"><Tooltip content={t('history:app.sidebar.openConfig')}><button className="profile" onClick={onOpenGitConfig}><Settings2 size={15}/><span>{t('history:app.sidebar.gitConfig')}</span><ChevronRight size={14}/></button></Tooltip><Tooltip content={t('history:app.sidebar.about')}><button className="profile" onClick={onOpenAbout}><CircleDot size={15}/><span>{t('history:app.sidebar.about')}</span><ChevronRight size={14}/></button></Tooltip></div>
+    <div className="sidebar-footer"><div className="sidebar-footer-actions"><Tooltip content={t('history:app.sidebar.openConfig')}><button className="sidebar-footer-action" onClick={onOpenGitConfig} aria-label={t('history:app.sidebar.gitConfig')}><Settings2 size={15}/></button></Tooltip><Tooltip content={t('history:app.sidebar.about')}><button className="sidebar-footer-action" onClick={onOpenAbout} aria-label={t('history:app.sidebar.about')}><Info size={15}/></button></Tooltip></div></div>
   </aside>
 }
 

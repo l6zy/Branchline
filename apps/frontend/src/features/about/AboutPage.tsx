@@ -1,5 +1,6 @@
 import { ExternalLink, Github, RefreshCw, X } from 'lucide-react'
 import { openUrl } from '@tauri-apps/plugin-opener'
+import { useEffect, useRef } from 'react'
 import { Button } from '../../components/Button'
 import { AnimatedModal, isMotionBackdropTarget } from '../../components/motion/Motion'
 import type { AvailableUpdate } from '../../updateCheck'
@@ -21,6 +22,12 @@ type AboutPageProps = {
 
 export function AboutPage({ open, version, availableUpdate, updateState, onClose, onCheckForUpdate }: AboutPageProps) {
   const { t } = useAppTranslation()
+  const wasOpen = useRef(false)
+  useEffect(() => {
+    if (open && !wasOpen.current) onCheckForUpdate()
+    wasOpen.current = open
+  }, [onCheckForUpdate, open])
+
   const updateStatus = updateState === 'checking'
     ? t('about:checking')
     : availableUpdate
@@ -45,10 +52,10 @@ export function AboutPage({ open, version, availableUpdate, updateState, onClose
         <p className="about-dialog-description">{t('about:description')}</p>
         <div className="about-dialog-version"><span>{t('about:version')}</span><code>{version || '—'}</code></div>
         <div className="about-dialog-update">
-          <div className="about-dialog-update-copy"><strong>{t('about:update')}</strong><span className={updateState === 'error' ? 'error' : ''}>{updateStatus}</span></div>
+          <div className="about-dialog-update-copy"><strong>{t('about:update')}</strong><span className={updateState === 'error' ? 'error' : availableUpdate ? 'available' : ''}>{availableUpdate && <i aria-hidden="true"/>}{updateStatus}</span></div>
           <div className="about-dialog-update-actions">
-            {availableUpdate && <Button variant="secondary" onClick={() => { void openUrl(availableUpdate.url).catch(() => undefined) }}><ExternalLink size={14}/>{t('about:viewUpdate')}</Button>}
-            <Button variant="secondary" onClick={onCheckForUpdate} disabled={updateState === 'checking'}><RefreshCw size={14} className={updateState === 'checking' ? 'spin' : ''}/>{updateState === 'checking' ? t('about:checking') : t('about:check')}</Button>
+            {availableUpdate && <Button variant="icon" onClick={() => { void openUrl(availableUpdate.url).catch(() => undefined) }} tooltip={t('about:viewUpdate')} aria-label={t('about:viewUpdate')}><ExternalLink size={15}/></Button>}
+            <Button variant="icon" onClick={onCheckForUpdate} disabled={updateState === 'checking'} tooltip={t('about:refresh')} aria-label={t('about:refresh')}><RefreshCw size={15} className={updateState === 'checking' ? 'spin' : ''}/></Button>
           </div>
         </div>
         <div className="about-dialog-actions">

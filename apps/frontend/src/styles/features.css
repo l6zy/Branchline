@@ -966,9 +966,13 @@
 
 .about-dialog-update-copy strong { color: var(--text); font-size: 12px; }
 
-.about-dialog-update-copy span { overflow: hidden; color: var(--muted); font-size: 11px; text-overflow: ellipsis; white-space: nowrap; }
+.about-dialog-update-copy span { display: flex; align-items: center; gap: 5px; overflow: hidden; color: var(--muted); font-size: 11px; text-overflow: ellipsis; white-space: nowrap; }
 
 .about-dialog-update-copy span.error { color: var(--danger); }
+
+.about-dialog-update-copy span.available { color: var(--accent); }
+
+.about-dialog-update-copy span i { width: 6px; height: 6px; flex: 0 0 auto; border-radius: 50%; background: var(--accent); box-shadow: 0 0 0 3px var(--accent-dim); }
 
 .about-dialog-update-actions { display: flex; flex: 0 0 auto; flex-wrap: wrap; justify-content: flex-end; gap: 8px; }
 

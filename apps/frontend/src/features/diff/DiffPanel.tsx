@@ -1,5 +1,5 @@
 import { Tooltip } from '../../components/tooltip'
-import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type MouseEvent, type UIEvent } from 'react'
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type KeyboardEvent as ReactKeyboardEvent, type MouseEvent, type PointerEvent as ReactPointerEvent, type UIEvent } from 'react'
 import { flushSync } from 'react-dom'
 import { hasScrollBuffer } from '../../virtualScroll'
 import { AlignJustify, ArrowDown, ArrowRight, ArrowUp, ChevronDown, ChevronUp, Columns2, Copy, FileCode2, FileText, FolderOpen, History, Image as ImageIcon, List, Maximize2, Minimize2, Minus, Plus, RotateCcw, Undo2, ScanText, Search, X, Pilcrow, WrapText, ZoomIn, ZoomOut } from 'lucide-react'
@@ -15,6 +15,7 @@ import type { SplitDiffRow } from './diffAlignment'
 import { buildDiffContextEntries, diffContextExpansionKey, expandDiffContextOmissionByDirections, type DiffContextEntry } from './diffContext'
 import { fittedImageSize, imageDataUrl, isImagePath, isSvgPath } from './imagePreview'
 import { isBooleanRecord, usePersistentState } from '../../persistentState'
+import { DEFAULT_DIFF_FILE_LIST_WIDTH, getDiffFileListKeyboardDelta, isDiffFileListWidth, resizeDiffFileListWidth } from './diffFileListWidth'
 
 type SplitDiffEntry = { kind: 'row'; row: SplitDiffRow } | Extract<DiffContextEntry, { kind: 'omitted' }>
 export type DiffLineSide = 'old' | 'new'
@@ -446,6 +447,8 @@ export function DiffPanel({ files, repositoryPath, wide, onWideChange, initialFi
   const [expandedContext, setExpandedContext] = useState<Record<string, number>>({})
   const [fileMode, setFileMode] = usePersistentState('branchline.diffFileMode.v1', 'list', isFileMode)
   const [collapsedFolders, setCollapsedFolders] = usePersistentState('branchline.diffCollapsedFolders.v1', {}, isBooleanRecord)
+  const [fileListWidth, setFileListWidth] = usePersistentState('branchline.diffFileListWidth.v1', DEFAULT_DIFF_FILE_LIST_WIDTH, isDiffFileListWidth)
+  const [fileListResizing, setFileListResizing] = useState(false)
   const [repositoryRows, setRepositoryRows] = useState<RepositoryDiffLine[]>([])
   const [loadedFileIdentity, setLoadedFileIdentity] = useState<string | null>(null)
   const [loadedRowsKey, setLoadedRowsKey] = useState<string | null>(null)
@@ -480,6 +483,7 @@ export function DiffPanel({ files, repositoryPath, wide, onWideChange, initialFi
   const overviewDragOffset = useRef<number | null>(null)
   const overviewFrame = useRef(0)
   const overviewPending = useRef(false)
+  const fileListResizeStart = useRef<{ pointerId: number; startX: number; width: number } | null>(null)
   useEffect(() => {
     setActiveFile(initialFile)
     setActiveChange(null)
@@ -768,6 +772,38 @@ export function DiffPanel({ files, repositoryPath, wide, onWideChange, initialFi
     setActiveChange(null)
     activateFile(index)
   }, [activateFile])
+  const resizeFileList = (event: ReactPointerEvent<HTMLSpanElement>) => {
+    event.preventDefault()
+    fileListResizeStart.current = { pointerId: event.pointerId, startX: event.clientX, width: fileListWidth }
+    setFileListResizing(true)
+  }
+  useEffect(() => {
+    if (!fileListResizing) return
+    const onMove = (event: PointerEvent) => {
+      const start = fileListResizeStart.current
+      if (!start || event.pointerId !== start.pointerId) return
+      setFileListWidth(resizeDiffFileListWidth(start.width, event.clientX - start.startX))
+    }
+    const onEnd = (event: PointerEvent) => {
+      if (event.pointerId !== fileListResizeStart.current?.pointerId) return
+      fileListResizeStart.current = null
+      setFileListResizing(false)
+    }
+    window.addEventListener('pointermove', onMove)
+    window.addEventListener('pointerup', onEnd)
+    window.addEventListener('pointercancel', onEnd)
+    return () => {
+      window.removeEventListener('pointermove', onMove)
+      window.removeEventListener('pointerup', onEnd)
+      window.removeEventListener('pointercancel', onEnd)
+    }
+  }, [fileListResizing, setFileListWidth])
+  const resizeFileListWithKeyboard = (event: ReactKeyboardEvent<HTMLSpanElement>) => {
+    const delta = getDiffFileListKeyboardDelta(event.key, event.shiftKey)
+    if (!delta) return
+    event.preventDefault()
+    setFileListWidth((width) => resizeDiffFileListWidth(width, delta))
+  }
   const setSplitScroller = useCallback((node: HTMLDivElement | null) => {
     splitScrollerRef.current = node
     if (!node) return
@@ -991,7 +1027,7 @@ export function DiffPanel({ files, repositoryPath, wide, onWideChange, initialFi
     autoJumpIdentity.current = identity
     scrollToChange(changeIndices[0])
   }, [activeFileIdentity, activeFileInfo, canRenderLoadedRows, changeIndices, diffLoading, pendingJump, activeScope])
-  const diffStyle = { '--diff-font-size': `${t('diff:font.size', { size: numbers.format(diffFontSize) })}`, '--diff-row-height': `${virtualRowHeight}px`, '--diff-line-number-width': `${Math.max(2, lineNumberDigits + 1.8)}ch` } as CSSProperties
+  const diffStyle = { '--diff-font-size': `${t('diff:font.size', { size: numbers.format(diffFontSize) })}`, '--diff-row-height': `${virtualRowHeight}px`, '--diff-line-number-width': `${Math.max(2, lineNumberDigits + 1.8)}ch`, '--diff-file-list-width': `${fileListWidth}px` } as CSSProperties
   const applyPatch = (operation: 'stage' | 'restore' | 'unstage', rows: RepositoryDiffLine[], description: MessageContent) => {
     if (actionsDisabled || !activeFileInfo) return
     const callback = operation === 'stage' ? onStagePatch : operation === 'restore' ? onRestorePatch : onUnstagePatch
@@ -1145,8 +1181,9 @@ export function DiffPanel({ files, repositoryPath, wide, onWideChange, initialFi
       <Button variant="icon" onClick={() => onWideChange(!wide)} tooltip={wide ? t('diff:view.exitWide') : t('diff:view.enterWide')} aria-label={wide ? t('diff:view.exitWide') : t('diff:view.enterWide')}>{wide ? <Minimize2 size={15}/> : <Maximize2 size={15}/>}</Button>
       {onClose && <Button variant="icon" className="diff-close-control" onClick={onClose} tooltip={t('diff:view.close')} aria-label={t('diff:view.close')}><X size={15}/></Button>}
     </div>
-    <div className={`diff-body ${hideFileList ? 'code-only' : ''}`}>
+    <div className={`diff-body ${hideFileList ? 'code-only' : ''} ${fileListResizing ? 'resizing-files' : ''}`}>
       {!hideFileList && <DiffFileList files={files} activeFile={activeFile} mode={fileMode} onSelectFile={selectFile} collapsedFolders={collapsedFolders} onCollapsedFoldersChange={setCollapsedFolders}/>}
+      {!hideFileList && <span className={`panel-resizer diff-file-list-resizer ${fileListResizing ? 'active' : ''}`} role="separator" tabIndex={0} aria-orientation="vertical" aria-valuemin={160} aria-valuemax={420} aria-valuenow={Math.round(fileListWidth)} aria-label={t('diff:panel.resizeFileList')} onKeyDown={resizeFileListWithKeyboard} onPointerDown={resizeFileList}/>}
       <div className="diff-viewer" ref={overviewRef}>
       <div className={`code-diff ${view}${wrap ? ' wrap' : ''}`}>
         <div className="file-header"><Tooltip content={activeFileInfo?.path}><div className="file-header-path"><Tooltip content={activeFileInfo?.path}><code>{activeFileInfo?.path ?? t('diff:panel.noFiles')}</code></Tooltip></div></Tooltip>{activeFileInfo && !fileContentOnly && !showImagePreview && <span className="file-header-stats"><i>+{numbers.format(displayedStats.add)}</i> <b>-{numbers.format(displayedStats.del)}</b></span>}</div>

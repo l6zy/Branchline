@@ -5,7 +5,8 @@
     "noFiles": "暂无变更文件",
     "fullChange": "@@ 完整改动 @@",
     "loading": "正在读取 Diff…",
-    "noTextDiff": "该文件没有可展示的文本差异"
+    "noTextDiff": "该文件没有可展示的文本差异",
+    "resizeFileList": "调整文件列表宽度"
   },
   "view": {
     "tree": "树形视图",

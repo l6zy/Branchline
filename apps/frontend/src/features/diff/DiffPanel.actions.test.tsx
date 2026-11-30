@@ -11,6 +11,16 @@ const renderToStaticMarkup = (ui: ReactElement) => renderMarkup(<TooltipProvider
 afterEach(() => vi.unstubAllGlobals())
 
 describe('diff patch actions', () => {
+  it('renders an accessible separator between the file list and code view', () => {
+    vi.stubGlobal('window', { localStorage: { getItem: () => null } })
+    const html = renderToStaticMarkup(<DiffPanel files={[]} wide={false} onWideChange={() => {}} />)
+
+    expect(html).toContain('role="separator"')
+    expect(html).toContain('aria-label="调整文件列表宽度"')
+    expect(html).toContain('aria-valuemin="160"')
+    expect(html).toContain('aria-valuemax="420"')
+  })
+
   it('shows a context stepper with three lines only in changes scope', () => {
     for (const scope of ['changes', 'file']) {
       vi.stubGlobal('window', { localStorage: { getItem: (key: string) => key === 'branchline.diffScope.v1' ? JSON.stringify(scope) : null } })

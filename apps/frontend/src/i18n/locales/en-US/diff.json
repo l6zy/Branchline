@@ -5,7 +5,8 @@
     "noFiles": "No changed files",
     "fullChange": "@@ Full changes @@",
     "loading": "Loading diff…",
-    "noTextDiff": "This file has no text differences to display"
+    "noTextDiff": "This file has no text differences to display",
+    "resizeFileList": "Resize file list"
   },
   "view": {
     "tree": "Tree view",

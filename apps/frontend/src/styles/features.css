@@ -238,7 +238,11 @@
 
 .diff-context-control input:focus-visible { outline: 1px solid var(--accent); }
 
-.diff-body { min-height: 0; display: grid; grid-template-columns: 205px 1fr; }
+.diff-body { min-height: 0; display: grid; grid-template-columns: minmax(0, var(--diff-file-list-width, 205px)) 7px minmax(0, 1fr); }
+
+.diff-body.resizing-files { cursor: col-resize; user-select: none; }
+
+.diff-file-list-resizer { grid-column: 2; grid-row: 1; width: 7px; height: 100%; touch-action: none; }
 
 .diff-viewer { position: relative; min-width: 0; min-height: 0; overflow: hidden; scrollbar-color: auto; }
 
@@ -605,7 +609,11 @@
 
 .compare-controls > svg { margin-bottom: 7px; color: var(--faint); }
 
-.comparison-result { height: calc(100% - 134px); min-height: 360px; margin-top: 12px; display: grid; grid-template-rows: 45px minmax(0, 1fr); overflow: hidden; border: 1px solid var(--line); border-radius: 9px; background: var(--panel); }
+.compare-panel { display: flex; flex-direction: column; overflow: hidden; }
+
+.compare-panel > .workspace-hint { flex: 1 1 auto; }
+
+.comparison-result { min-height: 0; height: auto; flex: 1 1 0; margin-top: 12px; display: grid; grid-template-rows: 45px minmax(0, 1fr); overflow: hidden; border: 1px solid var(--line); border-radius: 9px; background: var(--panel); }
 
 .comparison-summary { padding: 0 12px; display: flex; align-items: center; gap: 18px; border-bottom: 1px solid var(--line-soft); }
 

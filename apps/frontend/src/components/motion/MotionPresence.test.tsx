@@ -78,6 +78,24 @@ describe('MotionPresence', () => {
     }
   })
 
+  it('fades a route in place without restarting its nested tab animation when leaving', async () => {
+    host = document.createElement('div')
+    document.body.append(host)
+    root = createRoot(host)
+    act(() => root?.render(<AnimatedPage pageKey="workbench" animation="fade"><AnimatedPage pageKey="history" cacheScope="repo"><button>History</button></AnimatedPage></AnimatedPage>))
+    const tab = host.querySelector<HTMLElement>('.motion-page .motion-page')!
+
+    act(() => root?.render(<AnimatedPage pageKey="manager" animation="fade"><button>Repositories</button></AnimatedPage>))
+
+    const incoming = host.querySelector<HTMLElement>('.motion-page-stack > .motion-page[aria-hidden="false"]')!
+    expect(incoming.style.opacity).toBe('0')
+    expect(incoming.style.transform).toBe('none')
+    expect(tab.hasAttribute('inert')).toBe(true)
+    await waitFor(() => expect(Number(incoming.style.opacity)).toBeGreaterThan(0))
+    expect(tab.style.opacity).toBe('1')
+    expect(tab.style.transform).toBe('none')
+  })
+
   it.each([undefined, 'repo'])('keeps an outgoing page moving in its original direction (cache scope: %s)', async (cacheScope) => {
     host = document.createElement('div')
     document.body.append(host)

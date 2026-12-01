@@ -133,6 +133,79 @@
   "openRepository": "Open repository",
   "openVscode": "Open in VS Code",
   "retry": "Retry",
+  "posters": {
+    "open": "Generate poster",
+    "shortTitle": "Posters",
+    "title": "Repository posters",
+    "loading": "Reading Git history…",
+    "saveFailed": "Could not save the poster.",
+    "template": "Poster style",
+    "palette": "Palette",
+    "settings": "Output settings",
+    "customTitle": "Poster title",
+    "size": "PNG size",
+    "sizes": {
+      "standard": "Standard",
+      "print": "High resolution"
+    },
+    "terrainScale": "Stacked by commit type",
+    "weeklyTime": "Local time · {{timeZone}}",
+    "weeklyPeak": "Busiest weekly hour",
+    "newComposition": "New composition",
+    "preview": "{{style}} poster preview for {{name}}",
+    "export": "Export PNG",
+    "saving": "Saving…",
+    "saved": "Poster saved",
+    "commits_one": "Commit",
+    "commits_other": "Commits",
+    "contributors_one": "{{total}} contributor",
+    "contributors_other": "{{total}} contributors",
+    "activeDays_one": "{{total}} active day",
+    "activeDays_other": "{{total}} active days",
+    "calendarTotal": "Commits in this period",
+    "calendarPeak": "Most commits in one day",
+    "calendarActive": "Days with commits",
+    "topContributors": "{{shown}} of {{total}} contributors shown",
+    "noContributors": "No contributor names recorded",
+    "kinds": {
+      "feature": "Features",
+      "fix": "Fixes",
+      "merge": "Merges",
+      "other": "Other"
+    },
+    "profileSampled": "Latest 20,000 commits reachable from HEAD",
+    "palettes": {
+      "auto": "Follow app theme",
+      "paper": "Light",
+      "ink": "Dark"
+    },
+    "styles": {
+      "rhythm": {
+        "name": "Commit rhythm",
+        "description": "A circular timeline of features, fixes, merges and quiet stretches."
+      },
+      "calendar": {
+        "name": "Commit calendar",
+        "description": "Daily activity over the 26 weeks ending at the latest commit date."
+      },
+      "contributors": {
+        "name": "Contributor tracks",
+        "description": "When the most active contributors added their commits."
+      },
+      "terrain": {
+        "name": "Commit terrain",
+        "description": "Layered bands trace how features, fixes, and merges shaped the project over time."
+      },
+      "weekly": {
+        "name": "Weekly rhythm",
+        "description": "An hour-by-hour view of the repository’s typical week in your local time zone."
+      },
+      "art": {
+        "name": "Abstract art",
+        "description": "Purely visual compositions shaped by the repository as a whole."
+      }
+    }
+  },
   "manager": {
     "current": "Current repository",
     "favorites": "Favorites",

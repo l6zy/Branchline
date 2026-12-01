@@ -1,5 +1,11 @@
 {
   "unknown": "操作失败",
+  "poster": {
+    "renderFailed": "无法生成海报预览。",
+    "empty": "此仓库还没有可用于生成海报的提交。",
+    "tooLarge": "仓库历史过大，无法生成海报。",
+    "invalidPng": "生成的海报 PNG 无效或过大。"
+  },
   "desktop": {
     "required": "此操作需要桌面版。请运行 pnpm desktop:dev。"
   },

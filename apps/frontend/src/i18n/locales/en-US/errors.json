@@ -1,5 +1,11 @@
 {
   "unknown": "Operation failed",
+  "poster": {
+    "renderFailed": "The poster preview could not be rendered.",
+    "empty": "This repository has no commits to visualize.",
+    "tooLarge": "The repository history is too large to visualize.",
+    "invalidPng": "The poster PNG is invalid or too large."
+  },
   "desktop": {
     "required": "This action requires the desktop app. Run pnpm desktop:dev."
   },

@@ -7,14 +7,16 @@ import ReactMarkdown from 'react-markdown'
 import remarkGfm from 'remark-gfm'
 import { Button } from '../../components/Button'
 import { loadRepositoryDetails, loadRepositoryReadme, type RepositoryDetails, type RepositoryReadme } from '../../repository'
+import { RepositoryPosterButton } from './RepositoryPosterButton'
 import type { CatalogRepository } from './repositoryCatalog'
 
 type DetailTab = 'branches' | 'submodules' | 'remotes' | 'readme'
 const statusLabels = { ok: 'repository:status.initialized', modified: 'repository:status.modified', uninitialized: 'repository:status.uninitialized', missing: 'repository:status.conflict', unknown: 'repository:status.unknown' } as const
 
-export function RepositoryDetailsPanel({ item, opening, onOpen, onVscode, onToggleFavorite }: {
+export function RepositoryDetailsPanel({ item, opening, theme = 'light', onOpen, onVscode, onToggleFavorite }: {
   item: CatalogRepository
   opening: boolean
+  theme?: 'light' | 'dark'
   onOpen: (path: string) => void
   onVscode: (path: string) => void
   onToggleFavorite: (item: CatalogRepository) => void
@@ -58,7 +60,12 @@ export function RepositoryDetailsPanel({ item, opening, onOpen, onVscode, onTogg
 
   return <aside className="repository-details" aria-label={t('repository:details.title')}>
     <header className="repository-detail-heading"><span className="repository-detail-icon"><FolderGit2 size={23}/></span><div><h2>{item.name}</h2><Tooltip content={item.path}><p>{item.path}</p></Tooltip></div><Button variant="icon" tooltip={item.favorite ? t('repository:unfavorite') : t('repository:favorite')} aria-label={item.favorite ? t('repository:unfavorite') : t('repository:favorite')} aria-pressed={item.favorite} onClick={() => onToggleFavorite(item)}><Star size={17} fill={item.favorite ? 'currentColor' : 'none'}/></Button><Button variant="icon" tooltip={t('repository:details.refresh')} aria-label={t('repository:details.refresh')} disabled={loading} onClick={() => setVersion((value) => value + 1)}><RefreshCw size={16} className={loading ? 'spin' : ''}/></Button></header>
-    <div className="repository-detail-actions"><Button variant="primary" disabled={opening || loading || Boolean(error)} onClick={() => onOpen(item.path)}><FolderOpenIcon/>{item.current ? t('repository:details.returnCurrent') : t('repository:openRepository')}</Button><Button variant="secondary" onClick={() => onVscode(item.path)}><Code2 size={14}/>{t('repository:openVscode')}</Button>{details && <span className="repository-branch-chip"><GitBranch size={13}/>{details.branch || t('repository:details.noCommits')}</span>}</div>
+    <div className="repository-detail-actions">
+      <Button variant="primary" disabled={opening || loading || Boolean(error)} onClick={() => onOpen(item.path)}><FolderOpenIcon/>{item.current ? t('repository:details.returnCurrent') : t('repository:openRepository')}</Button>
+      <Button variant="secondary" onClick={() => onVscode(item.path)}><Code2 size={14}/>{t('repository:openVscode')}</Button>
+      <RepositoryPosterButton key={item.path} path={item.path} name={item.name} theme={theme} disabled={loading || Boolean(error)}/>
+      {details && <span className="repository-branch-chip"><GitBranch size={13}/>{details.branch || t('repository:details.noCommits')}</span>}
+    </div>
     <div className="repository-detail-tabs" role="tablist" aria-label={t('repository:details.information')}>{tabs.map(({ id, label, icon: Icon, ...rest }) => <button key={id} role="tab" id={`repository-tab-${id}`} aria-selected={tab === id} aria-controls="repository-detail-content" onClick={() => setTab(id)}><Icon size={14}/>{label}{'count' in rest && rest.count !== undefined && <small>{formatNumber(rest.count)}</small>}</button>)}</div>
     <div className="repository-detail-content" id="repository-detail-content" role="tabpanel" aria-labelledby={`repository-tab-${tab}`}>
       {loading ? <div className="repository-detail-empty" role="status"><RefreshCw size={23} className="spin"/><span>{t('repository:details.loading')}</span></div> : error ? <div className="repository-detail-empty"><AlertTriangle size={24}/><strong>{t('repository:details.failed')}</strong><p role="alert">{renderMessage(error, t)}</p><Button onClick={() => setVersion((value) => value + 1)}>{t('repository:retry')}</Button></div> : details && <>

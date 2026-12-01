@@ -1,0 +1,202 @@
+.repository-poster-dialog {
+  display: flex;
+  flex-direction: column;
+  width: min(980px, calc(100vw - 48px));
+  height: min(760px, calc(100vh - 60px));
+  overflow: hidden;
+  background: var(--surface-base);
+  color: var(--text-primary);
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  box-shadow: var(--shadow-dialog);
+}
+
+.repository-poster-heading {
+  display: flex;
+  align-items: center;
+  gap: 11px;
+  padding: 12px 16px;
+  border-bottom: 1px solid var(--line);
+}
+
+.repository-poster-heading > svg { flex: none; color: var(--accent-text); }
+.repository-poster-heading > div { flex: 1; min-width: 0; }
+.repository-poster-heading h2 { margin: 0; font-size: 15px; }
+.repository-poster-heading span { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--text-secondary); font-size: 12px; }
+
+.repository-poster-content {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(300px, 33%);
+  flex: 1;
+  min-height: 0;
+}
+
+.repository-poster-stage {
+  display: grid;
+  place-items: center;
+  position: relative;
+  min-width: 0;
+  min-height: 0;
+  background: var(--surface-sunken);
+  background-image: radial-gradient(var(--line) 0.7px, transparent 0.7px);
+  background-size: 15px 15px;
+  container-type: size;
+}
+
+.repository-poster-sheet {
+  width: min(calc(100cqw - 40px), calc((100cqh - 40px) * .75));
+  aspect-ratio: 3 / 4;
+  box-shadow: 0 9px 28px #0005;
+}
+
+.repository-poster-preview { animation: poster-preview-in 160ms ease-out both; }
+.repository-poster-loading {
+  display: grid;
+  grid-template-rows: minmax(0, 1fr) auto;
+  gap: 12px;
+  padding: 7%;
+  border: 1px solid var(--line);
+  background: var(--surface-base);
+  color: var(--text-secondary);
+  text-align: center;
+  font-size: 12px;
+}
+.repository-poster-placeholder {
+  display: grid;
+  grid-template-rows: 7% 12% minmax(0, 1fr) 6%;
+  align-items: center;
+  gap: 7%;
+  color: var(--line);
+  animation: poster-placeholder-pulse 1.9s ease-in-out infinite alternate;
+}
+.repository-poster-placeholder > span { display: block; height: 62%; min-height: 3px; border-radius: 3px; background: currentColor; }
+.repository-poster-placeholder > span:nth-child(1) { width: 31%; }
+.repository-poster-placeholder > span:nth-child(2) { width: 77%; }
+.repository-poster-placeholder > span:nth-child(3) {
+  align-self: center;
+  justify-self: center;
+  width: 74%;
+  height: auto;
+  aspect-ratio: 1;
+  border-radius: 50%;
+  background: repeating-conic-gradient(from -3deg, currentColor 0deg 5deg, transparent 5deg 15deg);
+  mask: radial-gradient(transparent 46%, black 47% 69%, transparent 70%);
+}
+.repository-poster-placeholder > span:nth-child(4) { width: 91%; }
+
+@keyframes poster-preview-in { from { opacity: .45; } to { opacity: 1; } }
+@keyframes poster-placeholder-pulse { from { opacity: .52; } to { opacity: 1; } }
+@media (prefers-reduced-motion: reduce) {
+  .repository-poster-preview, .repository-poster-placeholder { animation: none; }
+}
+
+.repository-poster-sheet canvas { display: block; width: 100%; height: 100%; border: 0; }
+.repository-poster-dialog [hidden] { display: none; }
+.repository-poster-state { display: flex; flex-direction: column; align-items: center; gap: 12px; padding: 24px; color: var(--text-secondary); text-align: center; }
+.repository-poster-state p, .repository-poster-export p { margin: 0; overflow-wrap: anywhere; }
+
+.repository-poster-controls {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  min-height: 0;
+  border-left: 1px solid var(--line);
+}
+
+.repository-poster-control-body {
+  flex: 1;
+  min-height: 0;
+  overflow: auto;
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  gap: 14px;
+  padding: 16px 14px 12px;
+}
+.repository-poster-controls-placeholder > span,
+.repository-poster-controls-placeholder + .repository-poster-export > span {
+  height: 32px;
+  border-radius: 7px;
+  background: var(--line);
+  opacity: .55;
+}
+.repository-poster-controls-placeholder > span:first-child { width: 40%; height: 12px; }
+.repository-poster-controls-placeholder > span:nth-child(2) { height: 102px; }
+.repository-poster-controls-placeholder > span:last-child { width: 65%; height: 12px; }
+.repository-poster-control-body > * { flex-shrink: 0; }
+.repository-poster-field { display: grid; gap: 6px; min-width: 0; font-size: 12px; font-weight: 600; }
+.repository-poster-field input[type='text'] {
+  height: 34px;
+  width: 100%;
+  padding: 0 9px;
+  border: 1px solid var(--line);
+  border-radius: 7px;
+  background: var(--panel-2);
+  color: var(--text);
+  font: inherit;
+}
+.repository-poster-field input:focus-visible, .repository-poster-field .compact-select-trigger:focus-visible,
+.repository-poster-options-toggle:focus-visible { outline: 2px solid var(--accent-ring); outline-offset: 2px; }
+.repository-poster-field .compact-select-popover { position: relative; top: auto; margin-top: 5px; }
+.repository-poster-styles { min-width: 0; margin: 0; padding: 0; border: 0; }
+.repository-poster-style-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 7px; }
+.repository-poster-styles legend { padding: 0 0 8px; font-size: 12px; font-weight: 600; }
+.repository-poster-style {
+  position: relative;
+  display: flex;
+  align-items: center;
+  min-height: 44px;
+  gap: 7px;
+  padding: 6px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  cursor: pointer;
+}
+.repository-poster-style > input { position: absolute; width: 1px; height: 1px; opacity: 0; }
+.repository-poster-style:hover { background: var(--surface-control); }
+.repository-poster-style:has(input:checked) { border-color: var(--accent); background: var(--accent-dim); }
+.repository-poster-style:has(input:focus-visible) { outline: 2px solid var(--accent-ring); outline-offset: 2px; }
+.repository-poster-styles:disabled .repository-poster-style { cursor: default; opacity: .65; }
+.repository-poster-style-icon {
+  display: grid;
+  place-items: center;
+  flex: 0 0 28px;
+  height: 28px;
+  border-radius: 5px;
+  color: #337355;
+  background: #efe8da;
+}
+.repository-poster-style:has(input[value='calendar']) .repository-poster-style-icon { color: #333aa5; background: #edf1f8; }
+.repository-poster-style:has(input[value='contributors']) .repository-poster-style-icon { color: #aa3d4d; background: #f9ebe2; }
+.repository-poster-style:has(input[value='terrain']) .repository-poster-style-icon { color: #ab503d; background: #f6eedf; }
+.repository-poster-style:has(input[value='weekly']) .repository-poster-style-icon { color: #23776b; background: #e6f1ec; }
+.repository-poster-style:has(input[value='art']) .repository-poster-style-icon { color: #774183; background: #f1e3ee; }
+.repository-poster-style strong { min-width: 0; font-size: 12px; line-height: 1.3; }
+.repository-poster-style-description { min-height: 2.8em; margin: 8px 0 0; color: var(--text-secondary); font-size: 11px; line-height: 1.4; }
+.repository-poster-options { border-top: 1px solid var(--line); padding-top: 6px; }
+.repository-poster-options-toggle {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  width: 100%;
+  min-height: 31px;
+  padding: 3px 0;
+  background: transparent;
+  border: 0;
+  color: var(--text-primary);
+  font-size: 12px;
+  font-weight: 600;
+  cursor: pointer;
+}
+.repository-poster-options-toggle:hover { color: var(--accent-text); }
+.repository-poster-options-toggle svg { color: var(--text-secondary); }
+.repository-poster-options-toggle[aria-expanded='true'] svg { transform: rotate(180deg); }
+.repository-poster-settings { display: grid; gap: 11px; padding: 7px 0 1px; }
+.repository-poster-export { display: flex; flex-direction: column; flex-shrink: 0; gap: 6px; padding: 10px 14px; border-top: 1px solid var(--line); font-size: 12px; }
+.repository-poster-export span { text-align: center; color: var(--text-secondary); }
+.repository-poster-export [role='alert'] { color: var(--danger); }
+
+@media (max-width: 620px) {
+  .repository-poster-content { grid-template-columns: 1fr; grid-template-rows: minmax(0, 1fr) minmax(0, min(40vh, 48%)); }
+  .repository-poster-controls { max-height: 40vh; border-left: 0; border-top: 1px solid var(--line); }
+}

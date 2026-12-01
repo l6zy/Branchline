@@ -6,11 +6,13 @@ import { TooltipProvider } from './components/tooltip'
 import { LocaleProvider } from './i18n/LocaleProvider'
 import { renderLocalized } from './test/renderLocalized'
 import App from './App'
-import { loadRepositoryStashFiles, type RepositorySnapshot } from './repository'
+import { isTauriRuntime, loadRepositoryPosterData, loadRepositoryStashFiles, type RepositorySnapshot } from './repository'
 import type { RecentRepository } from './features/repository/repositoryPersistence'
 
 vi.mock('./repository', async (importOriginal) => ({
   ...await importOriginal<typeof import('./repository')>(),
+  isTauriRuntime: vi.fn().mockReturnValue(false),
+  loadRepositoryPosterData: vi.fn(),
   loadRepositoryStashFiles: vi.fn().mockResolvedValue([{ path: 'saved-change.txt', type: 'M', add: 1, del: 0, staged: false, unstaged: false, incoming: false }]),
 }))
 
@@ -37,7 +39,24 @@ beforeEach(() => {
   vi.stubGlobal('ResizeObserver', class { observe() {} unobserve() {} disconnect() {} })
   Object.defineProperty(HTMLElement.prototype, 'scrollTo', { configurable: true, value: () => undefined })
 })
-afterEach(() => { cleanup(); localStorage.clear(); vi.unstubAllGlobals() })
+afterEach(() => { cleanup(); localStorage.clear(); vi.unstubAllGlobals(); vi.mocked(isTauriRuntime).mockReturnValue(false) })
+
+it('opens the current repository poster from the workspace sidebar footer', async () => {
+  vi.mocked(isTauriRuntime).mockReturnValue(true)
+  vi.mocked(loadRepositoryPosterData).mockRejectedValue({ code: 'poster.empty', params: {} })
+  await renderLocalized(<LocaleProvider><App/></LocaleProvider>, 'en-US')
+
+  const open = screen.getByRole('button', { name: 'Repository posters' })
+  expect(open.closest('.sidebar-footer')).toBeTruthy()
+  fireEvent.click(open)
+  const dialog = await screen.findByRole('dialog', { name: 'Repository posters' })
+  expect(dialog.textContent).toContain(repositoryFixture.name)
+  fireEvent.keyDown(dialog, { key: '?' })
+  expect(document.querySelectorAll('[role="dialog"]')).toHaveLength(1)
+  await waitFor(() => expect(loadRepositoryPosterData).toHaveBeenCalledWith(repositoryFixture.path))
+  fireEvent.keyDown(dialog, { key: 'Escape' })
+  await waitFor(() => expect(document.activeElement).toBe(open))
+})
 
 it('uses the rounded workbench default instead of the legacy preference', async () => {
   localStorage.setItem('branchline.rounded.v1', 'false')
@@ -145,10 +164,10 @@ it('keeps the sidebar toggle in the shared toolbar in both states', async () => 
   vi.stubGlobal('ResizeObserver', class { observe() {} unobserve() {} disconnect() {} })
   await renderLocalized(<LocaleProvider><App/></LocaleProvider>, 'en-US')
 
-  const appShell = document.querySelector('.app-shell')
+  const workbench = document.querySelector('.workbench')
   const sidebar = document.querySelector('.sidebar-shell')
   const topbar = document.querySelector('.topbar')
-  expect(topbar?.parentElement).toBe(appShell)
+  expect(topbar?.parentElement).toBe(workbench)
   expect(document.querySelector('.sidebar-topbar')).toBeNull()
 
   const collapse = screen.getByRole('button', { name: 'Collapse left panel' })

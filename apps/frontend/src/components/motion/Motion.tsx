@@ -117,7 +117,9 @@ function ModalSurface({ className, kind, children }: { className: string; kind: 
   >{children}</motion.div>
 }
 
-export function AnimatedPage({ pageKey, order = 0, cacheScope, children, className = '', skipNextTransition = false, ...props }: HTMLMotionProps<'section'> & { pageKey: string; order?: number; cacheScope?: string; children: ReactNode; skipNextTransition?: boolean }) {
+type PageAnimation = 'slide' | 'fade'
+
+export function AnimatedPage({ pageKey, order = 0, cacheScope, children, className = '', skipNextTransition = false, animation = 'slide', ...props }: HTMLMotionProps<'section'> & { pageKey: string; order?: number; cacheScope?: string; children: ReactNode; skipNextTransition?: boolean; animation?: PageAnimation }) {
   const navigationRef = useRef({ key: pageKey, order, direction: 1 })
   const previousNavigation = navigationRef.current
   const direction = pageKey === previousNavigation.key ? previousNavigation.direction : order < previousNavigation.order ? -1 : 1
@@ -126,15 +128,15 @@ export function AnimatedPage({ pageKey, order = 0, cacheScope, children, classNa
   }, [direction, order, pageKey])
   return <motion.section {...props} className={`motion-page-stack ${className}`}>
     {cacheScope === undefined ? <AnimatePresence initial={false} mode="sync" custom={direction}>
-      <PageLayer key={pageKey} skipTransition={skipNextTransition}>{children}</PageLayer>
-    </AnimatePresence> : <RetainedPages pageKey={pageKey} scope={cacheScope} direction={direction}>{children}</RetainedPages>}
+      <PageLayer key={pageKey} skipTransition={skipNextTransition} animation={animation}>{children}</PageLayer>
+    </AnimatePresence> : <RetainedPages pageKey={pageKey} scope={cacheScope} direction={direction} animation={animation}>{children}</RetainedPages>}
   </motion.section>
 }
 
 type RetainedPage = { key: string; children: ReactNode; used: number }
 type RetainedPageCache = { scope: string; clock: number; pages: RetainedPage[] }
 
-function RetainedPages({ pageKey, scope, direction, children }: { pageKey: string; scope: string; direction: number; children: ReactNode }) {
+function RetainedPages({ pageKey, scope, direction, animation, children }: { pageKey: string; scope: string; direction: number; animation: PageAnimation; children: ReactNode }) {
   const cacheRef = useRef<RetainedPageCache>({ scope, clock: 0, pages: [{ key: pageKey, children, used: 0 }] })
   const cache = cacheRef.current
   const nextCache = cache.scope !== scope
@@ -144,7 +146,7 @@ function RetainedPages({ pageKey, scope, direction, children }: { pageKey: strin
     cacheRef.current = nextCache
   }, [nextCache])
   return <AnimatePresence initial={false} mode="sync" custom={direction}>
-    {nextCache.pages.map((page) => <PageLayer key={JSON.stringify([nextCache.scope, page.key])} active={page.key === pageKey} navigationDirection={direction} retain>{page.children}</PageLayer>)}
+    {nextCache.pages.map((page) => <PageLayer key={JSON.stringify([nextCache.scope, page.key])} active={page.key === pageKey} navigationDirection={direction} animation={animation} retain>{page.children}</PageLayer>)}
   </AnimatePresence>
 }
 
@@ -158,11 +160,13 @@ function updateRetainedPage(cache: RetainedPageCache, pageKey: string, children:
   return { scope: cache.scope, clock, pages: pages.length > 4 ? pages.filter((page) => page !== oldest) : pages }
 }
 
-function PageLayer({ children, active = true, retain = false, navigationDirection, skipTransition = false }: { children: ReactNode; active?: boolean; retain?: boolean; navigationDirection?: number; skipTransition?: boolean }) {
+function PageLayer({ children, animation, active = true, retain = false, navigationDirection, skipTransition = false }: { children: ReactNode; animation: PageAnimation; active?: boolean; retain?: boolean; navigationDirection?: number; skipTransition?: boolean }) {
   const reduced = useReducedMotion()
+  const slide = animation === 'slide' && !reduced
   const isPresent = useIsPresent()
   const parentActive = usePageActive()
-  const visible = active && isPresent && parentActive
+  const visible = active && isPresent
+  const interactive = visible && parentActive
   const [hidden, setHidden] = useState(false)
   const presenceDirection = usePresenceData() as number | undefined
   const direction = (isPresent ? navigationDirection : undefined) ?? presenceDirection ?? 1
@@ -176,20 +180,25 @@ function PageLayer({ children, active = true, retain = false, navigationDirectio
     visibleRef.current = visible
     if (visible) setHidden(false)
   }, [visible])
-  const inertRef = useInertRef<HTMLElement>(visible)
-  const enterX = reduced || transition.enterFrom === undefined ? 0 : [transition.enterFrom, 0]
-  const enter = { opacity: 1, x: enterX, transition: reduced ? response.instant : { ...response.page, opacity: response.fadeIn } }
-  const exit = { opacity: 0, x: reduced ? 0 : transition.direction * -12, transition: reduced ? response.instant : response.fadeOut }
+  const inertRef = useInertRef<HTMLElement>(interactive)
+  const enterX = slide && transition.enterFrom !== undefined ? [transition.enterFrom, 0] : 0
+  const enter = { opacity: 1, x: enterX, transition: reduced ? response.instant : slide ? { ...response.page, opacity: response.fadeIn } : response.fadeIn }
+  // Keep the old route opaque under the fade until the new route covers it.
+  const exit = {
+    opacity: 0,
+    x: slide ? transition.direction * -12 : 0,
+    transition: reduced ? response.instant : slide ? response.fadeOut : { ...response.instant, delay: response.fadeIn.duration },
+  }
   return <motion.section
     ref={inertRef}
     className="motion-page"
-    aria-hidden={!visible}
-    style={{ pointerEvents: visible ? 'auto' : 'none', zIndex: visible ? 1 : 0, visibility: retain && hidden && !visible ? 'hidden' : undefined }}
-    initial={skipTransition ? false : { opacity: 0, x: reduced ? 0 : direction * 10 }}
+    aria-hidden={!interactive}
+    style={{ pointerEvents: interactive ? 'auto' : 'none', zIndex: visible ? 1 : 0, visibility: retain && hidden && !visible ? 'hidden' : undefined }}
+    initial={skipTransition ? false : { opacity: 0, x: slide ? direction * 10 : 0 }}
     animate={visible ? enter : exit}
     exit={exit}
     onAnimationComplete={() => { if (retain && !visibleRef.current) setHidden(true) }}
-  ><PageActivityContext.Provider value={visible}>{children}</PageActivityContext.Provider></motion.section>
+  ><PageActivityContext.Provider value={interactive}>{children}</PageActivityContext.Provider></motion.section>
 }
 
 export function AnimatedCollapse({ open, children, className = '', ...props }: HTMLMotionProps<'div'> & { open: boolean; children: ReactNode }) {

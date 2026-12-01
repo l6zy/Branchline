@@ -2,7 +2,7 @@
 import { act, cleanup, fireEvent, screen, waitFor } from '@testing-library/react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { renderLocalized } from '../../test/renderLocalized'
-import { fetchRepository, loadRepositoryDetails, loadRepository, fastForwardRepositoryBranch, pushRepositoryTag, pushRepositoryTags, type RepositoryDetails, type RepositorySnapshot } from '../../repository'
+import { fetchRepository, loadRepositoryDetails, loadRepository, fastForwardRepositoryBranch, isTauriRuntime, loadRepositoryPosterData, pushRepositoryTag, pushRepositoryTags, type RepositoryDetails, type RepositorySnapshot } from '../../repository'
 import { AddRepositoryDialog } from './AddRepositoryDialog'
 import { RepositoryDetailsPanel } from './RepositoryDetailsPanel'
 import { RepositoryStructurePanel } from './RepositoryStructurePanel'
@@ -20,11 +20,55 @@ import { useState } from 'react'
 vi.mock('../../repository', async (original) => ({
   ...await original<typeof import('../../repository')>(),
   loadRepositoryDetails: vi.fn(), loadRepository: vi.fn(), fetchRepository: vi.fn(), fastForwardRepositoryBranch: vi.fn(), pushRepositoryTag: vi.fn(), pushRepositoryTags: vi.fn(), loadRepositoryStateToken: vi.fn().mockResolvedValue('stable'),
+  isTauriRuntime: vi.fn().mockReturnValue(false), loadRepositoryPosterData: vi.fn(),
 }))
-afterEach(() => { cleanup(); localStorage.clear(); vi.clearAllMocks() })
+afterEach(() => { cleanup(); localStorage.clear(); vi.clearAllMocks(); vi.mocked(isTauriRuntime).mockReturnValue(false) })
 const snapshot = { name: 'project', path: 'E:/code/project', branch: 'main', branches: ['main'], tags: [], files: [], worktrees: [{ path: 'E:/code/project', branch: 'main' }, { path: 'E:/code/feature', branch: 'feature' }], submodules: [], worktreeCount: 2, submoduleCount: 0, ahead: 2, behind: 1 } as unknown as RepositorySnapshot
 
 describe('repository localization', () => {
+  it('loads poster data only after opening the gallery for the selected repository', async () => {
+    vi.mocked(isTauriRuntime).mockReturnValue(true)
+    vi.mocked(loadRepositoryDetails).mockResolvedValue({ ...snapshot, remoteBranches: [], remotes: [] } as RepositoryDetails)
+    vi.mocked(loadRepositoryPosterData)
+      .mockRejectedValueOnce({ code: 'poster.empty', params: {} })
+      .mockReturnValueOnce(new Promise(() => {}))
+    await renderLocalized(<main className="app-shell"><RepositoryDetailsPanel item={{ name: 'project', path: snapshot.path, favorite: false, current: false }} opening={false} onOpen={vi.fn()} onVscode={vi.fn()} onToggleFavorite={vi.fn()}/></main>, 'en-US')
+    const open = await screen.findByRole('button', { name: 'Generate poster' })
+    expect(loadRepositoryPosterData).not.toHaveBeenCalled()
+    fireEvent.click(open)
+    const dialog = await screen.findByRole('dialog', { name: 'Repository posters' })
+    const shell = open.closest('.app-shell')
+    expect(shell?.hasAttribute('inert')).toBe(true)
+    expect((await screen.findByRole('alert')).textContent).toContain('This repository has no commits to visualize.')
+    fireEvent.click(screen.getByRole('button', { name: 'Retry' }))
+    expect(await screen.findByText('Reading Git history…')).toBeTruthy()
+    expect(loadRepositoryPosterData).toHaveBeenCalledTimes(2)
+    expect(loadRepositoryPosterData).toHaveBeenLastCalledWith(snapshot.path)
+    expect(screen.getAllByRole('radio').map(option => option.getAttribute('value'))).toEqual(['rhythm', 'calendar', 'contributors', 'terrain', 'weekly', 'art'])
+    fireEvent.click(screen.getByRole('radio', { name: 'Commit calendar' }))
+    fireEvent.click(screen.getByRole('radio', { name: 'Contributor tracks' }))
+    fireEvent.click(screen.getByRole('radio', { name: 'Abstract art' }))
+    expect(screen.getByRole('button', { name: 'New composition' })).toBeTruthy()
+    fireEvent.click(screen.getByRole('button', { name: 'Palette' }))
+    expect(screen.getByRole('listbox', { name: 'Palette' })).toBeTruthy()
+    fireEvent.click(screen.getByRole('option', { name: 'Dark' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Output settings' }))
+    expect(screen.queryByRole('checkbox', { name: 'Show Branchline credit' })).toBeNull()
+    expect(screen.queryByRole('textbox', { name: 'Poster title' })).toBeNull()
+    fireEvent.click(screen.getByRole('radio', { name: 'Commit calendar' }))
+    fireEvent.change(screen.getByRole('textbox', { name: 'Poster title' }), { target: { value: 'Release notes' } })
+    fireEvent.click(screen.getByRole('button', { name: 'PNG size' }))
+    fireEvent.click(screen.getByRole('option', { name: /1800 × 2400/ }))
+    expect(screen.getByRole('button', { name: 'PNG size' }).textContent).toContain('1800 × 2400')
+    await act(async () => {})
+    expect(loadRepositoryPosterData).toHaveBeenCalledTimes(2)
+    fireEvent.keyDown(dialog, { key: 'Escape' })
+    expect(dialog.isConnected).toBe(true)
+    await waitFor(() => expect(dialog.isConnected).toBe(false))
+    expect(shell?.hasAttribute('inert')).toBe(false)
+    expect(document.activeElement).toBe(open)
+  })
+
   it('renders the clone form in English and preserves user input when switching', async () => {
     const { i18n } = await renderLocalized(<AddRepositoryDialog mode="clone" initialParent="E:/code" onClose={vi.fn()} onCreated={vi.fn()}/>, 'en-US')
     const source = screen.getByRole('textbox', { name: 'Repository URL' }) as HTMLInputElement

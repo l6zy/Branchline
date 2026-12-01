@@ -1,5 +1,5 @@
 import type { BlameLine, CommandLogEntry, ConflictFileContent, FileHistoryEntry, GitUserConfig, MergeQueueSnapshot, RebasePreview, RepositoryBranchTracking, RepositoryCommitStats, RepositoryComparison, RepositoryDiffLine, RepositoryFile, RepositoryImage, RepositorySnapshot } from '@branchline/git-models'
-import { invoke as tauriInvoke } from '@tauri-apps/api/core'
+import { invoke as tauriInvoke, type InvokeArgs, type InvokeOptions } from '@tauri-apps/api/core'
 import { ApplicationError } from './errors'
 export * from './errors'
 
@@ -59,11 +59,11 @@ export function isTauriRuntime() {
   return typeof window !== 'undefined' && '__TAURI_INTERNALS__' in window
 }
 
-async function invoke<T>(command: string, args: Record<string, unknown>) {
+async function invoke<T>(command: string, args: InvokeArgs, options?: InvokeOptions) {
   if (!isTauriRuntime()) {
     throw new ApplicationError({ code: 'desktop.required', params: {} })
   }
-  try { return await tauriInvoke<T>(command, args) } catch (error) { throw new ApplicationError(error) }
+  try { return await tauriInvoke<T>(command, args, options) } catch (error) { throw new ApplicationError(error) }
 }
 
 export async function loadRepository(path: string) {
@@ -83,6 +83,42 @@ export async function loadRepositoryDetails(repositoryPath: string) {
 
 export async function loadRepositoryReadme(repositoryPath: string) {
   return invoke<import('@branchline/git-models').RepositoryReadme | null>('load_repository_readme', { repositoryPath })
+}
+
+export type PosterTreeGroup = {
+  kind: 'directory' | 'files' | 'other'
+  name: string
+  files: number
+  children: PosterTreeGroup[]
+}
+
+export type PosterContentProfile = {
+  source: number
+  webSource: number
+  nativeSource: number
+  documents: number
+  media: number
+  config: number
+  other: number
+  small: number
+  medium: number
+  large: number
+}
+
+export type RepositoryPosterSource = {
+  tree: PosterTreeGroup[] | null
+  content?: PosterContentProfile | null
+  shallowMerges?: string[]
+  history: string
+}
+
+export async function loadRepositoryPosterData(repositoryPath: string) {
+  return invoke<RepositoryPosterSource>('load_repository_poster_data', { repositoryPath })
+}
+
+export async function saveRepositoryPoster(bytes: ArrayBuffer, filename: string) {
+  const stem = filename.replace(/\.png$/i, '').replace(/[^a-zA-Z0-9._-]+/g, '-').slice(0, 100)
+  return invoke<boolean>('save_repository_poster', bytes, { headers: { 'x-poster-filename': `${stem || 'repository-poster'}.png` } })
 }
 
 export async function createRepository(destination: string, source: string | null = null) {

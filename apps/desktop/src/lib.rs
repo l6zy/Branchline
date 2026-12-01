@@ -3,6 +3,7 @@ mod errors;
 mod git;
 mod models;
 mod repository_management;
+mod repository_posters;
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
@@ -12,6 +13,8 @@ pub fn run() {
         .invoke_handler(tauri::generate_handler![
             commands::load_repository_details,
             commands::load_repository_readme,
+            repository_posters::load_repository_poster_data,
+            repository_posters::save_repository_poster,
             commands::create_repository,
             commands::open_repository_in_vscode,
             commands::load_git_user_config,

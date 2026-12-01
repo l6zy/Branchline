@@ -12,9 +12,9 @@ use std::{
     ffi::OsStr,
     fs,
     hash::{Hash, Hasher},
-    io::{Read, Write},
+    io::{self, Read, Write},
     path::{Path, PathBuf},
-    process::{Command, Stdio},
+    process::{Child, Command, Output, Stdio},
     time::{Duration, SystemTime, UNIX_EPOCH},
 };
 
@@ -134,6 +134,33 @@ mod command_log_redaction_tests {
             "plain output\nhttps://example.com/repo.git"
         );
     }
+
+    #[test]
+    fn poster_commands_keep_output_out_of_the_command_log() {
+        let path = Path::new(env!("CARGO_MANIFEST_DIR"));
+        let output = git_poster_output(path, &["version"], None, 1024).expect("Git version");
+        assert!(!output.is_empty());
+        let command = format!("git -C {} version", path.display());
+        let entry = load_command_logs()
+            .into_iter()
+            .rev()
+            .find(|entry| entry.command == command)
+            .expect("poster command log entry");
+        assert!(entry.success);
+        assert!(entry.stdout.is_empty());
+    }
+
+    #[test]
+    fn poster_commands_reject_output_over_the_byte_limit() {
+        let path = Path::new(env!("CARGO_MANIFEST_DIR"));
+        let output = git_poster_output(path, &["--version"], None, 1024).expect("Git version");
+        let exact =
+            git_poster_output(path, &["--version"], None, output.len()).expect("exact limit");
+        assert_eq!(exact, output);
+        let error = git_poster_output(path, &["--version"], None, output.len() - 1)
+            .expect_err("output exceeds limit");
+        assert_eq!(error.code, "poster.tooLarge");
+    }
 }
 
 fn record_command(
@@ -141,9 +168,15 @@ fn record_command(
     args: &[String],
     output: &std::process::Output,
     started: SystemTime,
+    include_output: bool,
 ) {
-    let stdout = limit_log_output(String::from_utf8_lossy(&output.stdout).trim().to_string());
-    let stderr = limit_log_output(String::from_utf8_lossy(&output.stderr).trim().to_string());
+    let log_output = |bytes: &[u8]| {
+        if include_output {
+            limit_log_output(String::from_utf8_lossy(bytes).trim().to_string())
+        } else {
+            String::new()
+        }
+    };
     let entry = CommandLogEntry {
         id: next_command_log_id(),
         started_at: started
@@ -159,8 +192,8 @@ fn record_command(
         working_directory: path.to_string_lossy().to_string(),
         success: output.status.success(),
         exit_code: output.status.code(),
-        stdout,
-        stderr,
+        stdout: log_output(&output.stdout),
+        stderr: log_output(&output.stderr),
     };
     if let Ok(mut logs) = command_logs().lock() {
         logs.push(entry);
@@ -209,24 +242,58 @@ fn command_output_with_input(
     args: &[String],
     input: Option<&[u8]>,
 ) -> Result<Vec<u8>, ApplicationError> {
+    run_git_command(path, args, input, None)
+}
+
+pub(crate) fn git_poster_output(
+    path: &Path,
+    args: &[&str],
+    input: Option<&[u8]>,
+    stdout_limit: usize,
+) -> Result<Vec<u8>, ApplicationError> {
+    let args = args.iter().map(|arg| (*arg).to_owned()).collect::<Vec<_>>();
+    run_git_command(path, &args, input, Some(stdout_limit))
+}
+
+fn run_git_command(
+    path: &Path,
+    args: &[String],
+    input: Option<&[u8]>,
+    poster_stdout_limit: Option<usize>,
+) -> Result<Vec<u8>, ApplicationError> {
     let started = SystemTime::now();
     let mut command = Command::new("git");
     command.arg("-C").arg(path).args(args);
+    if poster_stdout_limit.is_some() {
+        command
+            .env("GIT_NO_LAZY_FETCH", "1")
+            .env("GIT_ALLOW_PROTOCOL", "");
+    }
     #[cfg(target_os = "windows")]
     command.creation_flags(0x08000000);
-    let (output, written) = if let Some(input) = input {
+    let (output, written, too_large) = if input.is_some() || poster_stdout_limit.is_some() {
         let mut child = command
-            .stdin(Stdio::piped())
+            .stdin(if input.is_some() {
+                Stdio::piped()
+            } else {
+                Stdio::null()
+            })
             .stdout(Stdio::piped())
             .stderr(Stdio::piped())
             .spawn()
             .map_err(|error| ApplicationError::new("git.start").cause(error))?;
-        let mut stdin = child.stdin.take().expect("piped git stdin");
         // Drain both output streams while writing, even if Git reports an early error.
         std::thread::scope(|scope| {
-            let writer = scope.spawn(move || stdin.write_all(input));
-            let output = child.wait_with_output();
-            (output, writer.join().expect("git input writer"))
+            let writer = input.map(|input| {
+                let mut stdin = child.stdin.take().expect("piped git stdin");
+                scope.spawn(move || stdin.write_all(input))
+            });
+            let (output, too_large) = match poster_stdout_limit {
+                Some(limit) => wait_for_poster_output(child, limit),
+                None => (child.wait_with_output(), false),
+            };
+            let written = writer.map_or(Ok(()), |writer| writer.join().expect("git input writer"));
+            (output, written, too_large)
         })
     } else {
         (
@@ -234,10 +301,14 @@ fn command_output_with_input(
                 .output()
                 .map_err(|error| ApplicationError::new("git.start").cause(error))?),
             Ok(()),
+            false,
         )
     };
     let output = output.map_err(|error| ApplicationError::new("git.wait").cause(error))?;
-    record_command(path, args, &output, started);
+    record_command(path, args, &output, started, poster_stdout_limit.is_none());
+    if too_large {
+        return Err(ApplicationError::new("poster.tooLarge"));
+    }
     if !output.status.success() {
         let message = String::from_utf8_lossy(&output.stderr).trim().to_string();
         return Err(if message.is_empty() {
@@ -248,6 +319,39 @@ fn command_output_with_input(
     }
     written.map_err(|error| ApplicationError::new("git.commandFailed").cause(error))?;
     Ok(output.stdout)
+}
+
+fn wait_for_poster_output(mut child: Child, limit: usize) -> (io::Result<Output>, bool) {
+    let mut stdout = Vec::new();
+    let mut stderr = child.stderr.take().expect("piped git stderr");
+    std::thread::scope(|scope| {
+        let error_reader = scope.spawn(move || -> io::Result<Vec<u8>> {
+            let mut errors = Vec::new();
+            stderr.by_ref().take(64 * 1024).read_to_end(&mut errors)?;
+            io::copy(&mut stderr, &mut io::sink())?;
+            Ok(errors)
+        });
+        let read = child
+            .stdout
+            .take()
+            .expect("piped git stdout")
+            .take(limit as u64 + 1)
+            .read_to_end(&mut stdout);
+        let too_large = stdout.len() > limit;
+        if too_large || read.is_err() {
+            let _ = child.kill();
+        }
+        let status = child.wait();
+        let stderr = error_reader.join().expect("git stderr reader");
+        let output = read.and_then(|_| {
+            Ok(Output {
+                status: status?,
+                stdout,
+                stderr: stderr?,
+            })
+        });
+        (output, too_large)
+    })
 }
 
 pub fn git_output(path: &Path, args: &[&str]) -> Result<String, ApplicationError> {
@@ -268,7 +372,7 @@ fn global_git_output(args: &[&str]) -> Result<String, ApplicationError> {
     let output = command
         .output()
         .map_err(|error| ApplicationError::new("git.start").cause(error))?;
-    record_command(Path::new(""), &args, &output, started);
+    record_command(Path::new(""), &args, &output, started, true);
     if !output.status.success() {
         let message = String::from_utf8_lossy(&output.stderr).trim().to_string();
         return Err(if message.is_empty() {

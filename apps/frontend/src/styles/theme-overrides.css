@@ -69,17 +69,18 @@
 
 /* One continuous workbench below a titlebar that blends into the window. */
 .theme-rounded.app-shell { background: var(--rounded-app-background); }
-.theme-rounded.workbench-active::before { content: ''; position: absolute; inset: 40px var(--rounded-surface-gap) var(--rounded-surface-gap); border-radius: var(--rounded-panel-radius); background: var(--rounded-surface); pointer-events: none; box-shadow: 0 0 4px 1px rgba(0, 0, 0, .05); }
+.theme-rounded .workbench, .theme-rounded .repository-manager-route { background: var(--rounded-app-background); }
+.theme-rounded .workbench::before { content: ''; position: absolute; inset: 0 var(--rounded-surface-gap) var(--rounded-surface-gap); border-radius: var(--rounded-panel-radius); background: var(--rounded-surface); pointer-events: none; box-shadow: 0 0 4px 1px rgba(0, 0, 0, .05); }
 .theme-rounded.theme-light { --muted: #4b5563; --faint: #667085; --line: #d8dee7; --line-soft: #e7ebf0; --text-secondary: #384150; --text-tertiary: #596575; }
 .theme-rounded:not(.theme-light) { --muted: #c7ced8; --faint: #a8b2c0; --line: #3a424d; --line-soft: #303741; --text-secondary: #d1d7e0; --text-tertiary: #a8b2c0; }
 
 .theme-rounded .app-titlebar { inset: 0; width: auto; height: 40px; border: 0; border-radius: 0; box-shadow: none; background: transparent; }
 .theme-rounded .sidebar { padding: 0 0 var(--rounded-surface-gap) var(--rounded-surface-gap); border: 0; border-radius: 0; background: transparent; box-shadow: none; }
-.theme-rounded .workspace { position: relative; margin: 0 var(--rounded-surface-gap) var(--rounded-surface-gap) 0; overflow: hidden; border: 0; border-radius: 0; background: transparent; box-shadow: none; }
-.theme-rounded.workbench-active .workspace { border-bottom-right-radius: var(--rounded-panel-radius); }
-.theme-rounded.workbench-active:has(> .sidebar-shell[aria-hidden="true"]) > .workspace { border-bottom-left-radius: var(--rounded-panel-radius); }
+.theme-rounded .workspace { position: relative; margin: 0 var(--rounded-surface-gap) var(--rounded-surface-gap) 0; border-bottom-right-radius: var(--rounded-panel-radius); }
+.theme-rounded .workbench:has(> .sidebar-shell[aria-hidden="true"]) > .workspace { border-bottom-left-radius: var(--rounded-panel-radius); }
 .theme-rounded .repository-manager-heading { background: var(--rounded-repository-catalog); }
-.theme-rounded .workspace.empty-repository { margin: 0 var(--rounded-surface-gap) var(--rounded-surface-gap); border-radius: var(--rounded-panel-radius); box-shadow: 0 0 4px 1px rgba(0, 0, 0, .05); }
+.theme-rounded .repository-manager-route { padding: 0 var(--rounded-surface-gap) var(--rounded-surface-gap); }
+.theme-rounded .repository-manager-route > .repository-manager { overflow: hidden; border-radius: var(--rounded-panel-radius); box-shadow: 0 0 4px 1px rgba(0, 0, 0, .05); }
 .theme-rounded .topbar,
 .theme-rounded .content-tabs,
 .theme-rounded .statusbar { border-color: transparent; box-shadow: none; background: transparent; }

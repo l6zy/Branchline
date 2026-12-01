@@ -133,6 +133,79 @@
   "openRepository": "打开仓库",
   "openVscode": "在 VS Code 中打开",
   "retry": "重试",
+  "posters": {
+    "open": "生成海报",
+    "shortTitle": "海报",
+    "title": "仓库海报",
+    "loading": "正在读取 Git 历史…",
+    "saveFailed": "无法保存海报。",
+    "template": "海报样式",
+    "palette": "配色",
+    "settings": "输出设置",
+    "customTitle": "海报标题",
+    "size": "PNG 尺寸",
+    "sizes": {
+      "standard": "标准",
+      "print": "高清"
+    },
+    "terrainScale": "按提交类型堆叠",
+    "weeklyTime": "本地时间 · {{timeZone}}",
+    "weeklyPeak": "最活跃的时段",
+    "newComposition": "换一张",
+    "preview": "{{name}} 的{{style}}海报预览",
+    "export": "导出 PNG",
+    "saving": "正在保存…",
+    "saved": "海报已保存",
+    "commits_one": "提交",
+    "commits_other": "提交",
+    "contributors_one": "{{total}} 位贡献者",
+    "contributors_other": "{{total}} 位贡献者",
+    "activeDays_one": "{{total}} 个活跃日",
+    "activeDays_other": "{{total}} 个活跃日",
+    "calendarTotal": "本时段提交数",
+    "calendarPeak": "单日最高提交数",
+    "calendarActive": "有提交的天数",
+    "topContributors": "展示 {{shown}} 位贡献者，共 {{total}} 位",
+    "noContributors": "提交中没有记录贡献者姓名",
+    "kinds": {
+      "feature": "功能",
+      "fix": "修复",
+      "merge": "合并",
+      "other": "其他"
+    },
+    "profileSampled": "当前 HEAD 可达的最近 20,000 次提交",
+    "palettes": {
+      "auto": "跟随应用主题",
+      "paper": "浅色",
+      "ink": "深色"
+    },
+    "styles": {
+      "rhythm": {
+        "name": "提交节奏",
+        "description": "用环形时间轴展示功能、修复、合并和安静时段。"
+      },
+      "calendar": {
+        "name": "提交日历",
+        "description": "以最新提交日期为终点，回看 26 周的每日活动。"
+      },
+      "contributors": {
+        "name": "贡献者轨迹",
+        "description": "沿时间轴查看主要贡献者在哪些阶段参与。"
+      },
+      "terrain": {
+        "name": "提交地形",
+        "description": "用分层地形呈现功能、修复和合并随时间的变化。"
+      },
+      "weekly": {
+        "name": "一周节律",
+        "description": "按本机时区查看仓库在一周中各个小时的提交分布。"
+      },
+      "art": {
+        "name": "抽象艺术",
+        "description": "从仓库的整体特征生成不同的纯图案。"
+      }
+    }
+  },
   "manager": {
     "current": "当前仓库",
     "favorites": "收藏",

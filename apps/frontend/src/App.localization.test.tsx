@@ -6,7 +6,7 @@ import { TooltipProvider } from './components/tooltip'
 import { LocaleProvider } from './i18n/LocaleProvider'
 import { renderLocalized } from './test/renderLocalized'
 import App from './App'
-import { isTauriRuntime, loadRepositoryPosterData, loadRepositoryStashFiles, type RepositorySnapshot } from './repository'
+import { checkoutRepositoryReference, isTauriRuntime, loadRepositoryPosterData, loadRepositoryStashFiles, type RepositorySnapshot } from './repository'
 import type { RecentRepository } from './features/repository/repositoryPersistence'
 
 vi.mock('./repository', async (importOriginal) => ({
@@ -14,6 +14,7 @@ vi.mock('./repository', async (importOriginal) => ({
   isTauriRuntime: vi.fn().mockReturnValue(false),
   loadRepositoryPosterData: vi.fn(),
   loadRepositoryStashFiles: vi.fn().mockResolvedValue([{ path: 'saved-change.txt', type: 'M', add: 1, del: 0, staged: false, unstaged: false, incoming: false }]),
+  checkoutRepositoryReference: vi.fn(),
 }))
 
 const { repositoryFixture, startupFixture } = vi.hoisted(() => ({
@@ -63,6 +64,18 @@ it('uses the rounded workbench default instead of the legacy preference', async 
   await renderLocalized(<LocaleProvider><App/></LocaleProvider>, 'en-US')
 
   expect(document.querySelector('.app-shell')?.classList.contains('theme-rounded')).toBe(true)
+})
+
+it('checks out a commit from its graph context menu', async () => {
+  Object.assign(repositoryFixture, { commits: [{ id: 'abc123', fullHash: 'a'.repeat(40), title: 'Selected commit', author: 'Me', email: 'me@example.test', time: '2025-01-01', parents: [], lane: 0, color: '#123456', avatar: '', files: 1, additions: 1, deletions: 0 }] })
+  vi.mocked(checkoutRepositoryReference).mockResolvedValue({ ...repositoryFixture, branch: '' } as RepositorySnapshot)
+  await renderLocalized(<LocaleProvider><App/></LocaleProvider>, 'en-US')
+
+  fireEvent.contextMenu(document.querySelector('[data-commit-id="abc123"]')!)
+  fireEvent.click(screen.getByRole('button', { name: 'Check out this commit (detached HEAD)' }))
+  await act(async () => { await new Promise((resolve) => window.setTimeout(resolve, 125)) })
+
+  await waitFor(() => expect(checkoutRepositoryReference).toHaveBeenCalledWith(repositoryFixture.path, 'a'.repeat(40)))
 })
 
 it('shows repository switching feedback only after the startup splash hands off', async () => {

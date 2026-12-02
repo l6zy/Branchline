@@ -2,7 +2,7 @@
 import { act, cleanup, fireEvent, screen, waitFor } from '@testing-library/react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { renderLocalized } from '../../test/renderLocalized'
-import { fetchRepository, loadRepositoryDetails, loadRepository, fastForwardRepositoryBranch, isTauriRuntime, loadRepositoryPosterData, pushRepositoryTag, pushRepositoryTags, type RepositoryDetails, type RepositorySnapshot } from '../../repository'
+import { checkoutRepositoryReference, fetchRepository, loadRepositoryDetails, loadRepository, fastForwardRepositoryBranch, isTauriRuntime, loadRepositoryPosterData, pushRepositoryTag, pushRepositoryTags, type RepositoryDetails, type RepositorySnapshot } from '../../repository'
 import { AddRepositoryDialog } from './AddRepositoryDialog'
 import { RepositoryDetailsPanel } from './RepositoryDetailsPanel'
 import { RepositoryStructurePanel } from './RepositoryStructurePanel'
@@ -19,7 +19,7 @@ import { useState } from 'react'
 
 vi.mock('../../repository', async (original) => ({
   ...await original<typeof import('../../repository')>(),
-  loadRepositoryDetails: vi.fn(), loadRepository: vi.fn(), fetchRepository: vi.fn(), fastForwardRepositoryBranch: vi.fn(), pushRepositoryTag: vi.fn(), pushRepositoryTags: vi.fn(), loadRepositoryStateToken: vi.fn().mockResolvedValue('stable'),
+  loadRepositoryDetails: vi.fn(), loadRepository: vi.fn(), fetchRepository: vi.fn(), fastForwardRepositoryBranch: vi.fn(), pushRepositoryTag: vi.fn(), pushRepositoryTags: vi.fn(), checkoutRepositoryReference: vi.fn(), loadRepositoryStateToken: vi.fn().mockResolvedValue('stable'),
   isTauriRuntime: vi.fn().mockReturnValue(false), loadRepositoryPosterData: vi.fn(),
 }))
 afterEach(() => { cleanup(); localStorage.clear(); vi.clearAllMocks(); vi.mocked(isTauriRuntime).mockReturnValue(false) })
@@ -131,6 +131,17 @@ describe('repository localization', () => {
     await waitFor(() => expect(pushRepositoryTag).toHaveBeenCalledWith(snapshot.path, 'v1.0'))
     expect(onSnapshot).toHaveBeenCalledWith(tagSnapshot)
     expect(onNotice).toHaveBeenCalledWith(expect.objectContaining({ key: 'repository:tags.pushed', params: { tag: 'v1.0' } }))
+  })
+  it('checks out a selected tag and refreshes the repository snapshot', async () => {
+    const tagSnapshot = { ...snapshot, tags: ['v1.0'] } as RepositorySnapshot
+    const onSnapshot = vi.fn()
+    const onNotice = vi.fn()
+    vi.mocked(checkoutRepositoryReference).mockResolvedValue(tagSnapshot)
+    await renderLocalized(<RepositoryStructurePanel repository={tagSnapshot} activePath={snapshot.path} view="tags" selection={{ kind: 'root' }} onOpenPath={vi.fn()} onOpenTag={vi.fn()} onCreateTag={vi.fn()} canCreateTag onSnapshot={onSnapshot} onNotice={onNotice}/>, 'en-US')
+    fireEvent.click(screen.getByRole('button', { name: 'Check out tag v1.0' }))
+    await waitFor(() => expect(checkoutRepositoryReference).toHaveBeenCalledWith(snapshot.path, 'refs/tags/v1.0'))
+    expect(onSnapshot).toHaveBeenCalledWith(tagSnapshot)
+    expect(onNotice).toHaveBeenCalledWith(expect.objectContaining({ key: 'repository:tags.checkedOut', params: { tag: 'v1.0' } }))
   })
   it('pushes all tags and refreshes the repository snapshot', async () => {
     const tagSnapshot = { ...snapshot, tags: ['v1.0', 'v2.0'] } as RepositorySnapshot

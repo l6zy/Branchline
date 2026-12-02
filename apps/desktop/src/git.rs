@@ -2501,6 +2501,16 @@ pub fn switch_repository_branch(
     }
 }
 
+pub fn checkout_repository_reference(
+    repository_path: &str,
+    reference: &str,
+) -> Result<(), ApplicationError> {
+    let root = repository_root(repository_path)?;
+    let reference = reference.trim();
+    let commit = resolve_commit(&root, reference)?;
+    git_output_owned(&root, &["switch".into(), "--detach".into(), commit]).map(|_| ())
+}
+
 pub fn create_repository_branch(
     repository_path: &str,
     branch: &str,
@@ -4825,6 +4835,48 @@ mod tests {
                 .branch,
             branch
         );
+    }
+
+    #[test]
+    fn checks_out_tags_and_commits_with_detached_head() {
+        let repository = test_repository();
+        let path = repository.0.to_string_lossy().to_string();
+        let tagged_commit = git_output(&repository.0, &["rev-parse", "HEAD"])
+            .expect("read initial commit")
+            .trim()
+            .to_string();
+        create_repository_tag(&path, "release/first", &tagged_commit).expect("create tag");
+
+        fs::write(repository.0.join("README.md"), "second\n").expect("write second commit");
+        git_output(&repository.0, &["commit", "-am", "第二次提交"]).expect("create second commit");
+        let second_commit = git_output(&repository.0, &["rev-parse", "HEAD"])
+            .expect("read second commit")
+            .trim()
+            .to_string();
+
+        checkout_repository_reference(&path, "refs/tags/release/first").expect("checkout tag");
+        assert_eq!(
+            git_output(&repository.0, &["rev-parse", "HEAD"])
+                .expect("read checked out tag")
+                .trim(),
+            tagged_commit
+        );
+        assert!(git_output(&repository.0, &["branch", "--show-current"])
+            .expect("read branch after tag checkout")
+            .trim()
+            .is_empty());
+
+        checkout_repository_reference(&path, &second_commit).expect("checkout commit");
+        assert_eq!(
+            git_output(&repository.0, &["rev-parse", "HEAD"])
+                .expect("read checked out commit")
+                .trim(),
+            second_commit
+        );
+        assert!(git_output(&repository.0, &["branch", "--show-current"])
+            .expect("read branch after commit checkout")
+            .trim()
+            .is_empty());
     }
 
     #[test]

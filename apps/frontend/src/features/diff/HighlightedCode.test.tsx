@@ -9,6 +9,19 @@ describe('HighlightedCode inline changes', () => {
     expect(html).toContain('<span class="token keyword">const</span>')
   })
 
+  it('highlights a search result inside a syntax token', () => {
+    const html = renderToStaticMarkup(<HighlightedCode code={'const label = "hello world";'} filePath="file.ts" searchRanges={[{ from: 21, to: 26 }]} />)
+
+    expect(html).toContain('<span class="token string">&quot;hello <span class="diff-search-highlight">world</span>&quot;</span>')
+    expect(html.replace(/<[^>]+>/g, '')).toBe('const label = &quot;hello world&quot;;')
+  })
+
+  it('keeps search highlighting visible when it overlaps an inline change', () => {
+    const html = renderToStaticMarkup(<HighlightedCode code={'"old value"'} filePath="file.ts" changedRanges={[{ from: 1, to: 4 }]} searchRanges={[{ from: 1, to: 4, current: true }]} />)
+
+    expect(html).toContain('<span class="diff-inline-change diff-search-highlight diff-search-current-highlight">old</span>')
+  })
+
   it('preserves text and syntax when a range crosses tokens', () => {
     const html = renderToStaticMarkup(<HighlightedCode code="return 42;" filePath="file.ts" changedRanges={[{ from: 0, to: 9 }]} />)
     expect(html).toContain('<span class="token keyword"><span class="diff-inline-change">return</span></span>')

@@ -2,9 +2,10 @@ import { Tooltip } from '../../components/tooltip'
 import { errorMessage, message, type MessageContent } from '../../i18n/messages'
 import { useAppTranslation } from '../../i18n/useAppTranslation'
 import { useState } from 'react'
-import { Box, Check, ChevronRight, FolderGit2, GitFork, Lock, LockOpen, Plus, RefreshCw, RotateCcw, Tag, Trash2, Upload } from 'lucide-react'
+import { Box, Check, ChevronRight, FolderGit2, GitBranch, GitFork, Lock, LockOpen, Plus, RefreshCw, RotateCcw, Tag, Trash2, Upload } from 'lucide-react'
 import {
   createRepositoryWorktree,
+  checkoutRepositoryReference,
   deinitializeRepositorySubmodule,
   initializeRepositorySubmodule,
   pruneRepositoryWorktrees,
@@ -70,7 +71,15 @@ export function RepositoryStructurePanel({ repository, activePath, view, query =
 
   if (view === 'tags') return <section className="structure-panel workspace-page">
     <div className="workspace-page-heading"><div><span className="eyebrow">{t('repository:structure.title')}</span><h2>{t('repository:tags.title')}</h2><p>{t('repository:tags.description')}</p></div><div className="structure-heading-actions"><Button variant="secondary" className="structure-heading-action" disabled={busy !== null || repository.tags.length === 0} onClick={() => void run('push-tags', () => pushRepositoryTags(repository.path), message('repository:tags.allPushed'))}>{busy === 'push-tags' ? <RefreshCw className="spin" size={14}/> : <Upload size={14}/>} {busy === 'push-tags' ? t('repository:tags.pushingAll') : t('repository:tags.pushAll')}</Button><Button variant="primary" className="structure-heading-action" disabled={!canCreateTag} onClick={onCreateTag}><Plus size={14}/>{t('repository:tags.create')}</Button></div></div>
-    <div className="structure-list">{visibleTags.map((tag) => <div className="tag-row" key={tag}><Tooltip content={t('repository:tags.locate', { tag })}><button className="tag-row-open" onClick={() => onOpenTag(tag)}><span className="structure-icon"><Tag size={15}/></span><span><strong>{tag}</strong></span><ChevronRight size={15}/></button></Tooltip><Tooltip content={t('repository:tags.push')}><button className="tag-push-button" aria-label={t('repository:tags.pushNamed', { tag })} disabled={busy !== null} onClick={() => void run(`push-tag:${tag}`, () => pushRepositoryTag(repository.path, tag), message('repository:tags.pushed', { tag }))}>{busy === `push-tag:${tag}` ? <RefreshCw className="spin" size={14}/> : <Upload size={14}/>}</button></Tooltip></div>)}{repository.tags.length === 0 && <div className="workspace-hint"><Tag size={26}/><strong>{t('repository:tags.empty')}</strong></div>}{repository.tags.length > 0 && visibleTags.length === 0 && <div className="workspace-hint"><Tag size={26}/><strong>{t('repository:tags.noMatch')}</strong><span>{t('repository:tags.searchHint')}</span></div>}</div>
+    <div className="structure-list">
+      {visibleTags.map((tag) => <div className="tag-row" key={tag}>
+        <Tooltip content={t('repository:tags.locate', { tag })}><button className="tag-row-open" onClick={() => onOpenTag(tag)}><span className="structure-icon"><Tag size={15}/></span><span><strong>{tag}</strong></span><ChevronRight size={15}/></button></Tooltip>
+        <Tooltip content={t('repository:tags.checkout')}><button className="tag-checkout-button" aria-label={t('repository:tags.checkoutNamed', { tag })} disabled={busy !== null} onClick={() => void run(`checkout-tag:${tag}`, () => checkoutRepositoryReference(repository.path, `refs/tags/${tag}`), message('repository:tags.checkedOut', { tag }))}>{busy === `checkout-tag:${tag}` ? <RefreshCw className="spin" size={14}/> : <GitBranch size={14}/>}</button></Tooltip>
+        <Tooltip content={t('repository:tags.push')}><button className="tag-push-button" aria-label={t('repository:tags.pushNamed', { tag })} disabled={busy !== null} onClick={() => void run(`push-tag:${tag}`, () => pushRepositoryTag(repository.path, tag), message('repository:tags.pushed', { tag }))}>{busy === `push-tag:${tag}` ? <RefreshCw className="spin" size={14}/> : <Upload size={14}/>}</button></Tooltip>
+      </div>)}
+      {repository.tags.length === 0 && <div className="workspace-hint"><Tag size={26}/><strong>{t('repository:tags.empty')}</strong></div>}
+      {repository.tags.length > 0 && visibleTags.length === 0 && <div className="workspace-hint"><Tag size={26}/><strong>{t('repository:tags.noMatch')}</strong><span>{t('repository:tags.searchHint')}</span></div>}
+    </div>
   </section>
 
   const worktree = selection.kind === 'worktree' ? repository.worktrees.find((item) => samePath(item.path, selection.path)) : undefined

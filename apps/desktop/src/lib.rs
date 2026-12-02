@@ -56,6 +56,7 @@ pub fn run() {
             commands::preview_branch_prefix,
             commands::delete_branch_prefix,
             commands::switch_repository_branch,
+            commands::checkout_repository_reference,
             commands::create_repository_branch,
             commands::merge_repository_reference,
             commands::cherry_pick_repository_commit,

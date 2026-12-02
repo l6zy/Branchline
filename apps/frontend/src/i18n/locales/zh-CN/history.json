@@ -190,6 +190,7 @@
       "copyDetails": "复制完整 Stash 信息"
     },
     "actions": {
+      "checkout": "检出此提交（分离头指针）",
       "compare": "与当前分支对比",
       "merge": "合并{{mergeTargetLabel}}到 {{currentBranch}}",
       "cherryPick": "Cherry-pick 此提交",
@@ -289,6 +290,8 @@
       "branchBusy": "分支 {{branch}} 正在拉取，完成前无法切换",
       "alreadyOnBranch": "当前已在 {{branch}}",
       "branchSwitched": "已切换到分支：{{branch}}",
+      "commitCheckedOut": "已检出提交 {{id}}（分离头指针）",
+      "commitCheckedOut": "已检出提交 {{id}}（分离头指针）",
       "actionOpenFirst": "该操作需要先打开本地仓库",
       "waitOperation": "{{label}}，请等待当前操作完成",
       "conflictOpened": "{{kindt}}：已打开冲突文件处理面板",

@@ -62,15 +62,15 @@ describe('shared split diff scroller', () => {
       fireEvent.change(search, { target: { value: 'search target' } })
       fireEvent.keyDown(search, { key: 'Enter' })
 
-      expect(scroller.scrollTop).toBe(1548)
+      expect(scroller.scrollTop).toBe(1308)
       expect(scrollTo.mock.contexts).toEqual([scroller, scroller])
       expect(HTMLElement.prototype.scrollIntoView).not.toHaveBeenCalled()
 
       scrollTo.mockImplementationOnce(() => {})
       fireEvent.keyDown(search, { key: 'Enter' })
       fireEvent.keyDown(search, { key: 'Enter' })
-      expect(scrollTo).toHaveBeenNthCalledWith(3, { top: 1308, behavior: 'smooth' })
-      expect(scrollTo).toHaveBeenNthCalledWith(4, { top: 1548, behavior: 'smooth' })
+      expect(scrollTo).toHaveBeenNthCalledWith(3, { top: 1548, behavior: 'smooth' })
+      expect(scrollTo).toHaveBeenNthCalledWith(4, { top: 1308, behavior: 'smooth' })
     } finally {
       if (originalScrollTo) Object.defineProperty(HTMLElement.prototype, 'scrollTo', originalScrollTo)
       else Reflect.deleteProperty(HTMLElement.prototype, 'scrollTo')

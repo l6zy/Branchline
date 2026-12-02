@@ -190,6 +190,7 @@
       "copyDetails": "Copy full stash information"
     },
     "actions": {
+      "checkout": "Check out this commit (detached HEAD)",
       "compare": "Compare with current branch",
       "merge": "Merge {{mergeTargetLabel}} into {{currentBranch}}",
       "cherryPick": "Cherry-pick this commit",
@@ -289,6 +290,8 @@
       "branchBusy": "Branch {{branch}} is being pulled; wait for it to finish before switching",
       "alreadyOnBranch": "Already on {{branch}}",
       "branchSwitched": "Switched to branch: {{branch}}",
+      "commitCheckedOut": "Checked out commit {{id}} (detached HEAD)",
+      "commitCheckedOut": "Checked out commit {{id}} (detached HEAD)",
       "actionOpenFirst": "Open a local repository to perform this action",
       "waitOperation": "{{label}}; wait for the current operation to finish",
       "conflictOpened": "{{kindt}}: opened the conflict file editor",

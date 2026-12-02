@@ -23,6 +23,23 @@ export type DiffImageSide = 'old' | 'new'
 export type DiffImageLoader = (filePath: string, side: DiffImageSide) => Promise<RepositoryImage | null>
 type PendingDiffJump = { edge: 'first' | 'last'; direction: -1 | 1; remaining: number }
 type DiffScrollAnchor = { index: number; offset: number }
+type DiffSearchMatch = { rowIndex: number; side: DiffLineSide; offset: number; length: number }
+type WrappedDiffJump = { rowIndex: number; match?: DiffSearchMatch; identity: string | null; view: 'unified' | 'split' }
+
+function diffTextOffsetRect(code: HTMLElement, offset: number) {
+  const walker = code.ownerDocument.createTreeWalker(code, NodeFilter.SHOW_TEXT)
+  for (let node = walker.nextNode() as Text | null; node; node = walker.nextNode() as Text | null) {
+    if (offset >= node.length) {
+      offset -= node.length
+      continue
+    }
+    const range = code.ownerDocument.createRange()
+    const length = (node.data.codePointAt(offset) ?? 0) > 0xffff ? 2 : 1
+    range.setStart(node, offset)
+    range.setEnd(node, offset + length)
+    return range.getBoundingClientRect()
+  }
+}
 
 function diffEntryMetrics(heights: number[]) {
   const offsets = [0]
@@ -473,7 +490,8 @@ export function DiffPanel({ files, repositoryPath, wide, onWideChange, initialFi
   const autoJumpIdentity = useRef<string | null>(null)
   const [searchOpen, setSearchOpen] = useState(false)
   const [searchQuery, setSearchQuery] = useState('')
-  const [searchIndex, setSearchIndex] = useState(0)
+  const [searchIndex, setSearchIndex] = useState(-1)
+  const [wrappedJump, setWrappedJump] = useState<WrappedDiffJump | null>(null)
   const [virtualScrollTop, setVirtualScrollTop] = useState(0)
   const [virtualViewportHeight, setVirtualViewportHeight] = useState(0)
   const [wrapWidth, setWrapWidth] = useState(0)
@@ -692,11 +710,11 @@ export function DiffPanel({ files, repositoryPath, wide, onWideChange, initialFi
   }, [virtualWrap, fixedMetrics, view, diffFontSize, wrapWidth, stageActionsEnabled, lineNumberDigits, unifiedEntries, splitEntries, blockActionAnchors, blockActionCount, virtualRowHeight])
   const wrapMetrics = useMemo(() => virtualWrap ? diffEntryMetrics(wrapEstimates) : fixedMetrics, [virtualWrap, wrapEstimates, fixedMetrics])
   const entryMetrics = useMemo(() => {
-    if (!virtualWrap || wrapMeasurements?.estimates !== wrapEstimates) return wrapMetrics
+    if (!wrap || wrapMeasurements?.estimates !== wrapEstimates) return wrapMetrics
     const heights = wrapEstimates.slice()
     for (const [index, height] of wrapMeasurements.heights) heights[index] = height
     return diffEntryMetrics(heights)
-  }, [virtualWrap, wrapMetrics, wrapEstimates, wrapMeasurements])
+  }, [wrap, wrapMetrics, wrapEstimates, wrapMeasurements])
   const canRenderLoadedRows = shouldRenderLoadedRows(usesLoader, loadedFileIdentity, activeFileIdentity)
   const getAnchorTop = ({ index, offset }: DiffScrollAnchor) => Math.max(0, (entryMetrics.offsets[index] ?? 0) + Math.min(offset, (entryMetrics.heights[index] ?? 1) - 1))
   const scrollAnchor = pendingScrollAnchor.current
@@ -710,27 +728,50 @@ export function DiffPanel({ files, repositoryPath, wide, onWideChange, initialFi
   const splitTotalHeight = fixedMetrics.total + actionEdgeSpace
   const overviewEntries = useMemo<DiffOverviewEntry[]>(() => {
     if (view === 'unified') {
-      return [...(activeScope === 'changes' && !usesLoader ? [{ kind: 'same' as const, height: 24 }] : []), ...unifiedEntries.map((entry, index) => ({ kind: entry.kind === 'line' ? entry.row.kind : 'same' as const, height: wrapMetrics.heights[index] ?? virtualRowHeight })), ...(actionEdgeSpace && !wrap ? [{ kind: 'same' as const, height: actionEdgeSpace }] : [])]
+      const entries: DiffOverviewEntry[] = unifiedEntries.map((entry, index) => ({
+        kind: entry.kind === 'line' ? entry.row.kind : 'same',
+        height: entryMetrics.heights[index],
+      }))
+      if (actionEdgeSpace && !wrap) entries.push({ kind: 'same', height: actionEdgeSpace })
+      return entries
     }
     const entries: DiffOverviewEntry[] = splitEntries.map((entry, index) => entry.kind === 'row'
-      ? { oldKind: entry.row.left?.kind ?? 'same', newKind: entry.row.right?.kind ?? 'same', height: wrapMetrics.heights[index] ?? virtualRowHeight }
-      : { oldKind: 'same', newKind: 'same', height: wrapMetrics.heights[index] ?? virtualRowHeight })
+      ? { oldKind: entry.row.left?.kind ?? 'same', newKind: entry.row.right?.kind ?? 'same', height: entryMetrics.heights[index] }
+      : { oldKind: 'same', newKind: 'same', height: entryMetrics.heights[index] })
     if (actionEdgeSpace && !wrap) entries.push({ oldKind: 'same', newKind: 'same', height: actionEdgeSpace })
     return entries
-  }, [activeScope, splitEntries, unifiedEntries, usesLoader, view, virtualRowHeight, wrap, actionEdgeSpace, wrapMetrics])
+  }, [splitEntries, unifiedEntries, view, wrap, actionEdgeSpace, entryMetrics])
   const overviewMarkers = useMemo(() => diffOverviewMarkers(overviewEntries, view), [overviewEntries, view])
   const searchMatches = useMemo(() => {
-    const query = searchQuery.trim().toLowerCase()
+    const query = searchQuery.trim()
     if (!query) return []
-    if (view === 'unified') return unifiedEntries.flatMap((entry, index) => entry.kind === 'line' && entry.row.code.toLowerCase().includes(query) ? [index] : [])
-    return splitEntries.flatMap((entry, index) => {
-      if (entry.kind !== 'row') return []
-      return entry.row.left?.code.toLowerCase().includes(query) || entry.row.right?.code.toLowerCase().includes(query) ? [index] : []
-    })
+    // Search the original text so offsets still match the DOM when casing changes its length.
+    const pattern = new RegExp(query.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'), 'giu')
+    const matches: DiffSearchMatch[] = []
+    const appendMatches = (code: string | undefined, rowIndex: number, side: DiffLineSide) => {
+      if (!code) return
+      for (const match of code.matchAll(pattern)) {
+        matches.push({ rowIndex, side, offset: match.index, length: match[0].length })
+      }
+    }
+    if (view === 'unified') {
+      unifiedEntries.forEach((entry, index) => {
+        if (entry.kind === 'line') appendMatches(entry.row.code, index, entry.row.kind === 'del' ? 'old' : 'new')
+      })
+    } else {
+      splitEntries.forEach((entry, index) => {
+        if (entry.kind !== 'row') return
+        appendMatches(entry.row.left?.code, index, 'old')
+        const sharedContext = entry.row.left?.kind === 'same' && entry.row.left.code === entry.row.right?.code
+        if (!sharedContext) appendMatches(entry.row.right?.code, index, 'new')
+      })
+    }
+    return matches
   }, [searchQuery, splitEntries, unifiedEntries, view])
-  const searchMatchSet = useMemo(() => new Set(searchMatches), [searchMatches])
+  const searchMatchSet = useMemo(() => new Set(searchMatches.map(({ rowIndex }) => rowIndex)), [searchMatches])
+  const currentSearchMatch = searchMatches[Math.max(0, searchIndex)]
   useEffect(() => {
-    setSearchIndex((current) => searchMatches.length ? Math.min(current, searchMatches.length - 1) : 0)
+    setSearchIndex((current) => Math.min(current, searchMatches.length - 1))
   }, [searchMatches.length])
   useEffect(() => {
     setLineMenu(null)
@@ -885,9 +926,9 @@ export function DiffPanel({ files, repositoryPath, wide, onWideChange, initialFi
   }
   const toggleWrap = () => {
     const pane = activeScrollPane()
-    if (virtualized && pane) {
+    if (pane) {
       pendingScrollAnchor.current = scrollAnchorAt(pane.scrollTop)
-      setWrapWidth(pane.clientWidth)
+      if (virtualized) setWrapWidth(pane.clientWidth)
     }
     setWrap(!wrap)
   }
@@ -924,28 +965,31 @@ export function DiffPanel({ files, repositoryPath, wide, onWideChange, initialFi
   useLayoutEffect(() => {
     const content = wrapContentRef.current
     const pane = activeScrollPane()
-    if (!virtualWrap || !content || !pane) return
-    const rows = Array.from(content.children)
+    if (!wrap || !content || !pane) return
+    const rows = Array.from(content.children) as HTMLElement[]
     const update = () => {
-      // A split layout change can replace the scroller before restoring its position.
-      const top = pane.scrollTop >= virtualTopHeight && pane.scrollTop < entryMetrics.offsets[virtualEnd]
-        ? pane.scrollTop
-        : renderScrollTop
-      if (pane.clientWidth !== wrapWidth) {
-        pendingScrollAnchor.current = scrollAnchor ?? scrollAnchorAt(top)
+      const anchor = () => {
+        // The scroller may have moved or been replaced while its layout changed.
+        const top = pane.scrollTop >= virtualTopHeight && pane.scrollTop < entryMetrics.offsets[virtualEnd]
+          ? pane.scrollTop
+          : renderScrollTop
+        return scrollAnchor ?? scrollAnchorAt(top)
+      }
+      if (virtualWrap && pane.clientWidth !== wrapWidth) {
+        pendingScrollAnchor.current = anchor()
         setWrapWidth(pane.clientWidth)
         return
       }
       let heights: Map<number, number> | undefined
       rows.forEach((row, index) => {
-        const height = row.getBoundingClientRect().height
+        const height = row.offsetHeight
         const entryIndex = virtualStart + index
         if (!height || height === entryMetrics.heights[entryIndex]) return
         heights ??= new Map(wrapMeasurements?.estimates === wrapEstimates ? wrapMeasurements.heights : undefined)
         heights.set(entryIndex, height)
       })
       if (!heights) return
-      pendingScrollAnchor.current = scrollAnchor ?? scrollAnchorAt(top)
+      if (virtualWrap || scrollAnchor) pendingScrollAnchor.current = anchor()
       setWrapMeasurements({ estimates: wrapEstimates, heights })
     }
     update()
@@ -953,7 +997,7 @@ export function DiffPanel({ files, repositoryPath, wide, onWideChange, initialFi
     observer.observe(pane)
     rows.forEach((row) => observer.observe(row))
     return () => observer.disconnect()
-  }, [virtualWrap, canRenderLoadedRows, diffError, showImagePreview, virtualStart, virtualEnd, entryMetrics, wrapWidth, wrapEstimates, wrapMeasurements])
+  }, [wrap, virtualWrap, canRenderLoadedRows, diffError, showImagePreview, virtualStart, virtualEnd, entryMetrics, wrapWidth, wrapEstimates, wrapMeasurements])
   const queueOverviewViewport = () => {
     if (!overviewViewportRef.current || overviewPending.current) return
     overviewPending.current = true
@@ -1056,15 +1100,62 @@ export function DiffPanel({ files, repositoryPath, wide, onWideChange, initialFi
     }
     return () => observer.disconnect()
   }, [activeFile, diffLoading, diffError, visibleEntryCount, view, virtualized, diffFontSize, activeScope, showWhitespace, canRenderLoadedRows, overviewCanScroll, showImagePreview, wrap])
-  const scrollToDiffRow = (rowIndex: number) => {
+  useLayoutEffect(() => {
+    if (!wrappedJump) return
     const pane = activeScrollPane()
-    if (!pane) return
-    const max = Math.max(0, pane.scrollHeight - pane.clientHeight)
-    if (max === 0) return
-    if (virtualWrap) {
-      scrollToWrapAnchor(pane, { index: rowIndex, offset: -pane.clientHeight / 2 })
+    if (!wrap || !pane || wrappedJump.identity !== activeFileIdentity || wrappedJump.view !== view || wrappedJump.rowIndex >= visibleEntryCount) {
+      setWrappedJump(null)
       return
     }
+    // Wait for the offsets to catch up with measurements from the current layout.
+    if (pendingScrollAnchor.current) return
+    const { rowIndex, match } = wrappedJump
+    const rowSelector = '[data-diff-row-index="' + rowIndex + '"]'
+    const sideSelector = view === 'split' && match ? '[data-diff-side="' + match.side + '"]' : ''
+    const rows = pane.querySelectorAll<HTMLElement>(rowSelector + sideSelector)
+    const row = rows[0]
+    if (!row) {
+      if (virtualWrap) {
+        const anchor = { index: rowIndex, offset: -pane.clientHeight / 2 }
+        pendingScrollAnchor.current = anchor
+        setVirtualViewportHeight(pane.clientHeight)
+        setVirtualScrollTop(getAnchorTop(anchor))
+      } else {
+        setWrappedJump(null)
+      }
+      return
+    }
+    let target: DOMRect | undefined
+    if (match) {
+      const code = row.querySelector<HTMLElement>('code')
+      if (code) target = diffTextOffsetRect(code, match.offset)
+    } else {
+      for (const side of rows) {
+        const firstChange = side.querySelector('.diff-inline-change')?.getClientRects()[0]
+        if (firstChange?.height && (!target || firstChange.top < target.top)) target = firstChange
+      }
+    }
+    target ??= row.getBoundingClientRect()
+    const paneRect = pane.getBoundingClientRect()
+    const scale = paneRect.height / pane.offsetHeight || 1
+    const offset = (target.top - paneRect.top) / scale - pane.clientTop
+    const lineHeight = Math.min(virtualRowHeight, target.height / scale)
+    const top = pane.scrollTop + offset - (pane.clientHeight - lineHeight) / 2
+    const max = Math.max(0, pane.scrollHeight - pane.clientHeight)
+    setPaneScrollTop(pane, Math.max(0, Math.min(max, top)))
+    if (virtualWrap) setVirtualScrollTop(pane.scrollTop)
+    updateOverviewViewport()
+    setWrappedJump(null)
+  })
+  const scrollToDiffRow = (rowIndex: number, match?: DiffSearchMatch) => {
+    const pane = activeScrollPane()
+    if (!pane) return
+    if (wrap) {
+      setWrappedJump({ rowIndex, match, identity: activeFileIdentity, view })
+      return
+    }
+    const max = Math.max(0, pane.scrollHeight - pane.clientHeight)
+    if (max === 0) return
     if (virtualized) {
       const offset = entryMetrics.offsets[rowIndex] ?? rowIndex * virtualRowHeight
       const top = Math.max(0, Math.min(max, offset - pane.clientHeight / 2))
@@ -1089,9 +1180,13 @@ export function DiffPanel({ files, repositoryPath, wide, onWideChange, initialFi
   }
   const jumpSearch = (direction: -1 | 1) => {
     if (!searchMatches.length) return
-    const next = (searchIndex + direction + searchMatches.length) % searchMatches.length
+    const current = searchIndex
+    const next = current < 0 || current >= searchMatches.length
+      ? direction === 1 ? 0 : searchMatches.length - 1
+      : (current + direction + searchMatches.length) % searchMatches.length
     setSearchIndex(next)
-    scrollToDiffRow(searchMatches[next])
+    const match = searchMatches[next]
+    scrollToDiffRow(match.rowIndex, match)
   }
   const adjacentFile = (index: number, direction: -1 | 1) => (index + direction + files.length) % files.length
   const jumpToChange = (direction: -1 | 1) => {
@@ -1214,12 +1309,12 @@ export function DiffPanel({ files, repositoryPath, wide, onWideChange, initialFi
   }
   const renderUnifiedEntry = (entry: DiffContextEntry, index: number) => entry.kind === 'omitted'
     ? (() => { const next = unifiedEntries[index + 1]; return renderOmission(entry, `omitted-${index}`, next?.kind === 'line', unifiedEntries[index - 1]?.kind === 'line', next?.kind === 'line' ? next.sourceIndex : undefined) })()
-    : (() => { const row = entry.row; const side: DiffLineSide = row.kind === 'del' ? 'old' : 'new'; const block = row.kind !== 'same' && blockActionAnchors.has(index) ? changeBlock(sourceRows, entry.sourceIndex) : []; return <div key={index} data-diff-row-index={index} data-diff-source-index={entry.sourceIndex} style={wrap ? undefined : { height: virtualRowHeight }} className={`code-row${wrap ? ' wrap' : ''} ${row.kind} ${searchMatchSet.has(index) ? 'diff-search-match' : ''} ${searchMatches[searchIndex] === index ? 'diff-search-current' : ''} ${lineMenu?.rowIndex === index && lineMenu.side === side ? 'line-context-active' : ''} ${activeChange?.fileIndex === activeFile && activeChange.rowIndex === index ? 'diff-navigation-active' : ''}`} onContextMenu={(event) => openLineMenu(event, row, index, side, entry.sourceIndex)}>
-      {wrap ? (stageActionsEnabled ? <span className="diff-stage-slot diff-stage-slot-wrap">{renderWrapBlockActions(block)}</span> : null) : renderStageActions(block, blockActionAnchors.get(index))}{renderLineNumber(row.old ?? row.next)}{renderLineAction(row, entry.sourceIndex)}<HighlightedCode code={row.code} filePath={activeFileInfo?.path ?? ''} changedRanges={inlineDiffRanges.get(row)}/>
+    : (() => { const row = entry.row; const side: DiffLineSide = row.kind === 'del' ? 'old' : 'new'; const block = row.kind !== 'same' && blockActionAnchors.has(index) ? changeBlock(sourceRows, entry.sourceIndex) : []; const rowSearchMatches = searchMatches.filter((match) => match.rowIndex === index && match.side === side); return <div key={index} data-diff-row-index={index} data-diff-source-index={entry.sourceIndex} style={wrap ? undefined : { height: virtualRowHeight }} className={`code-row${wrap ? ' wrap' : ''} ${row.kind} ${searchMatchSet.has(index) ? 'diff-search-match' : ''} ${currentSearchMatch?.rowIndex === index && currentSearchMatch.side === side ? 'diff-search-current' : ''} ${lineMenu?.rowIndex === index && lineMenu.side === side ? 'line-context-active' : ''} ${activeChange?.fileIndex === activeFile && activeChange.rowIndex === index ? 'diff-navigation-active' : ''}`} onContextMenu={(event) => openLineMenu(event, row, index, side, entry.sourceIndex)}>
+      {wrap ? (stageActionsEnabled ? <span className="diff-stage-slot diff-stage-slot-wrap">{renderWrapBlockActions(block)}</span> : null) : renderStageActions(block, blockActionAnchors.get(index))}{renderLineNumber(row.old ?? row.next)}{renderLineAction(row, entry.sourceIndex)}<HighlightedCode code={row.code} filePath={activeFileInfo?.path ?? ''} changedRanges={inlineDiffRanges.get(row)} searchRanges={rowSearchMatches.map((match) => ({ from: match.offset, to: match.offset + match.length, current: match === currentSearchMatch }))}/>
     </div> })()
   const renderSplitEntry = (entry: SplitDiffEntry, index: number, side: DiffLineSide) => entry.kind === 'omitted'
     ? (() => { const next = splitEntries[index + 1]; const nextRow = next?.kind === 'row' ? next.row.left ?? next.row.right : undefined; return renderOmission(entry, `omitted-${side}-${index}`, next?.kind === 'row', splitEntries[index - 1]?.kind === 'row', nextRow ? sourceIndexMap.get(nextRow) : undefined) })()
-    : (() => { const row = side === 'old' ? entry.row.left : entry.row.right; const sourceIndex = row ? sourceIndexMap.get(row) ?? -1 : -1; const action = renderLineAction(row, sourceIndex); return <div key={`${side}-${index}`} data-diff-row-index={index} data-diff-source-index={sourceIndex} style={wrap ? undefined : { height: virtualRowHeight }} className={`split-code-side${wrap ? ' wrap' : ''} ${row?.kind ?? 'empty'} ${searchMatchSet.has(index) ? 'diff-search-match' : ''} ${searchMatches[searchIndex] === index ? 'diff-search-current' : ''} ${lineMenu?.rowIndex === index && lineMenu.side === side ? 'line-context-active' : ''} ${activeChange?.fileIndex === activeFile && activeChange.rowIndex === index ? 'diff-navigation-active' : ''}`} onContextMenu={(event) => openLineMenu(event, row, index, side, sourceIndex)}>{renderLineNumber(side === 'old' ? row?.old : row?.next)}{action}{row ? <HighlightedCode code={row.code} filePath={activeFileInfo?.path ?? ''} changedRanges={inlineDiffRanges.get(row)}/> : <code/>}</div> })()
+    : (() => { const row = side === 'old' ? entry.row.left : entry.row.right; const sourceIndex = row ? sourceIndexMap.get(row) ?? -1 : -1; const action = renderLineAction(row, sourceIndex); const rowSearchMatches = searchMatches.filter((match) => match.rowIndex === index && match.side === side); return <div key={`${side}-${index}`} data-diff-row-index={index} data-diff-side={side} data-diff-source-index={sourceIndex} style={wrap ? undefined : { height: virtualRowHeight }} className={`split-code-side${wrap ? ' wrap' : ''} ${row?.kind ?? 'empty'} ${rowSearchMatches.length ? 'diff-search-match' : ''} ${currentSearchMatch?.rowIndex === index && currentSearchMatch.side === side ? 'diff-search-current' : ''} ${lineMenu?.rowIndex === index && lineMenu.side === side ? 'line-context-active' : ''} ${activeChange?.fileIndex === activeFile && activeChange.rowIndex === index ? 'diff-navigation-active' : ''}`} onContextMenu={(event) => openLineMenu(event, row, index, side, sourceIndex)}>{renderLineNumber(side === 'old' ? row?.old : row?.next)}{action}{row ? <HighlightedCode code={row.code} filePath={activeFileInfo?.path ?? ''} changedRanges={inlineDiffRanges.get(row)} searchRanges={rowSearchMatches.map((match) => ({ from: match.offset, to: match.offset + match.length, current: match === currentSearchMatch }))}/> : <code/>}</div> })()
   const renderSplitActions = (entry: SplitDiffEntry, index: number) => {
     if (entry.kind === 'omitted') return <div className="split-action-row" style={{ height: entryMetrics.heights[index] }} key={`actions-${index}`}/>
     const row = entry.row.left ?? entry.row.right
@@ -1289,7 +1384,7 @@ export function DiffPanel({ files, repositoryPath, wide, onWideChange, initialFi
       {activeIsSvg && imagePreviewAvailable && <div className="segmented icon-segmented diff-image-view"><Tooltip content={t('diff:image.previewHint')}><button type="button" className={imageMode === 'preview' ? 'active' : ''} onClick={() => setImageMode('preview')} aria-label={t('diff:image.preview')} aria-pressed={imageMode === 'preview'}><ImageIcon size={14}/></button></Tooltip><Tooltip content={t('diff:image.sourceHint')}><button type="button" className={imageMode === 'source' ? 'active' : ''} onClick={() => setImageMode('source')} aria-label={t('diff:image.source')} aria-pressed={imageMode === 'source'}><FileCode2 size={14}/></button></Tooltip></div>}
       {showImagePreview && <div className="diff-font-controls diff-image-zoom-controls"><Tooltip content={t('diff:image.zoomOutHint')}><button type="button" onClick={() => setImageZoom((value) => Math.max(MIN_IMAGE_ZOOM, value - IMAGE_ZOOM_STEP))} disabled={imageZoom <= MIN_IMAGE_ZOOM} aria-label={t('diff:image.zoomOut')}><ZoomOut size={13}/></button></Tooltip><Tooltip content={t('diff:image.zoomResetHint')}><button type="button" className="diff-font-size" onClick={() => setImageZoom(100)} aria-label={t('diff:image.zoomReset')}>{numbers.format(imageZoom)}%</button></Tooltip><Tooltip content={t('diff:image.zoomInHint')}><button type="button" onClick={() => setImageZoom((value) => Math.min(MAX_IMAGE_ZOOM, value + IMAGE_ZOOM_STEP))} disabled={imageZoom >= MAX_IMAGE_ZOOM} aria-label={t('diff:image.zoomIn')}><ZoomIn size={13}/></button></Tooltip></div>}
       {!fileContentOnly && !showImagePreview && <div className="segmented icon-segmented diff-navigation"><Tooltip content={t('diff:navigation.previousHint')}><button onClick={() => jumpToChange(-1)} disabled={!files.length || diffLoading} aria-label={t('diff:navigation.previous')}><ArrowUp size={14}/></button></Tooltip><Tooltip content={t('diff:navigation.nextHint')}><button onClick={() => jumpToChange(1)} disabled={!files.length || diffLoading} aria-label={t('diff:navigation.next')}><ArrowDown size={14}/></button></Tooltip></div>}
-      {!showImagePreview && (searchOpen ? <div className="diff-search-bar" role="search"><Search size={14}/><input ref={searchInputRef} value={searchQuery} onChange={(event) => { setSearchQuery(event.target.value); setSearchIndex(0) }} onKeyDown={(event) => { if (event.key === 'Enter') { event.preventDefault(); jumpSearch(event.shiftKey ? -1 : 1) } if (event.key === 'Escape') { event.preventDefault(); setSearchOpen(false) } }} placeholder={t('diff:search.label')} aria-label={t('diff:search.label')}/><span>{searchQuery ? (searchMatches.length ? t('diff:search.position', { current: numbers.format(searchIndex + 1), total: numbers.format(searchMatches.length) }) : t('diff:search.noMatches')) : t('diff:search.prompt')}</span><Tooltip content={t('diff:search.previous')} disabledAnchorStyle={{ minWidth: 23, width: 23, height: 23 }}><button type="button" onClick={() => jumpSearch(-1)} disabled={!searchMatches.length} aria-label={t('diff:search.previous')}><ArrowUp size={13}/></button></Tooltip><Tooltip content={t('diff:search.next')} disabledAnchorStyle={{ minWidth: 23, width: 23, height: 23 }}><button type="button" onClick={() => jumpSearch(1)} disabled={!searchMatches.length} aria-label={t('diff:search.next')}><ArrowDown size={13}/></button></Tooltip><Tooltip content={t('diff:search.close')}><button type="button" onClick={() => { setSearchOpen(false); setSearchQuery('') }} aria-label={t('diff:search.close')}><X size={13}/></button></Tooltip></div> : <Button variant="icon" onClick={() => { setSearchOpen(true); requestAnimationFrame(() => searchInputRef.current?.focus()) }} tooltip={t('diff:search.hint')} aria-label={t('diff:search.label')}><Search size={15}/></Button>)}
+      {!showImagePreview && (searchOpen ? <div className="diff-search-bar" role="search"><Search size={14}/><input ref={searchInputRef} value={searchQuery} onChange={(event) => { setSearchQuery(event.target.value); setSearchIndex(-1) }} onKeyDown={(event) => { if (event.key === 'Enter') { event.preventDefault(); jumpSearch(event.shiftKey ? -1 : 1) } if (event.key === 'Escape') { event.preventDefault(); setSearchOpen(false) } }} placeholder={t('diff:search.label')} aria-label={t('diff:search.label')}/><span>{searchQuery ? (searchMatches.length ? t('diff:search.position', { current: numbers.format(Math.max(1, searchIndex + 1)), total: numbers.format(searchMatches.length) }) : t('diff:search.noMatches')) : t('diff:search.prompt')}</span><Tooltip content={t('diff:search.previous')} disabledAnchorStyle={{ minWidth: 23, width: 23, height: 23 }}><button type="button" onClick={() => jumpSearch(-1)} disabled={!searchMatches.length} aria-label={t('diff:search.previous')}><ArrowUp size={13}/></button></Tooltip><Tooltip content={t('diff:search.next')} disabledAnchorStyle={{ minWidth: 23, width: 23, height: 23 }}><button type="button" onClick={() => jumpSearch(1)} disabled={!searchMatches.length} aria-label={t('diff:search.next')}><ArrowDown size={13}/></button></Tooltip><Tooltip content={t('diff:search.close')}><button type="button" onClick={() => { setSearchOpen(false); setSearchQuery('') }} aria-label={t('diff:search.close')}><X size={13}/></button></Tooltip></div> : <Button variant="icon" onClick={() => { setSearchOpen(true); requestAnimationFrame(() => searchInputRef.current?.focus()) }} tooltip={t('diff:search.hint')} aria-label={t('diff:search.label')}><Search size={15}/></Button>)}
       {!showImagePreview && <Tooltip content={t('diff:font.hint')}><div className="diff-font-controls"><button onClick={() => setDiffFontSize((value) => Math.max(MIN_DIFF_FONT_SIZE, value - 1))} disabled={diffFontSize <= MIN_DIFF_FONT_SIZE} aria-label={t('diff:font.smaller')}><Minus size={13}/></button><Tooltip content={t('diff:font.reset')}><button className="diff-font-size" onClick={() => setDiffFontSize(defaultFontSize)} aria-label={t('diff:font.reset')}>{t('diff:font.size', { size: numbers.format(diffFontSize) })}</button></Tooltip><button onClick={() => setDiffFontSize((value) => Math.min(MAX_DIFF_FONT_SIZE, value + 1))} disabled={diffFontSize >= MAX_DIFF_FONT_SIZE} aria-label={t('diff:font.larger')}><Plus size={13}/></button></div></Tooltip>}
       <Button variant="icon" onClick={() => onWideChange(!wide)} tooltip={wide ? t('diff:view.exitWide') : t('diff:view.enterWide')} aria-label={wide ? t('diff:view.exitWide') : t('diff:view.enterWide')}>{wide ? <Minimize2 size={15}/> : <Maximize2 size={15}/>}</Button>
       {onClose && <Button variant="icon" className="diff-close-control" onClick={onClose} tooltip={t('diff:view.close')} aria-label={t('diff:view.close')}><X size={15}/></Button>}

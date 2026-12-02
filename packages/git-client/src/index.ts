@@ -285,6 +285,10 @@ export async function switchRepositoryBranch(repositoryPath: string, branch: str
   return invoke<RepositorySnapshot>('switch_repository_branch', { repositoryPath, branch })
 }
 
+export async function checkoutRepositoryReference(repositoryPath: string, reference: string) {
+  return invoke<RepositorySnapshot>('checkout_repository_reference', { repositoryPath, reference })
+}
+
 export async function createRepositoryBranch(repositoryPath: string, branch: string) {
   return invoke<RepositorySnapshot>('create_repository_branch', { repositoryPath, branch })
 }

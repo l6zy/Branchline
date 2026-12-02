@@ -448,6 +448,10 @@
 
 .del .diff-inline-change { --diff-inline-background: var(--code-inline-del); }
 
+.diff-search-highlight { background: color-mix(in srgb, #fadb14 38%, transparent); border-radius: 2px; }
+
+.diff-search-current-highlight { background: color-mix(in srgb, #fa8c16 62%, transparent); box-shadow: 0 0 0 1px color-mix(in srgb, #fa8c16 72%, transparent); }
+
 .token.comment { color: var(--syntax-comment); font-style: italic; }
 
 .token.keyword { color: var(--syntax-keyword); }
@@ -914,11 +918,11 @@
 
 .tag-row-open:hover { color: var(--accent); }
 
-.tag-push-button { width: 30px; height: 30px; display: grid; place-items: center; border: 1px solid var(--line); border-radius: 7px; color: var(--muted); background: var(--panel); cursor: pointer; }
+.tag-push-button, .tag-checkout-button { width: 30px; height: 30px; display: grid; place-items: center; border: 1px solid var(--line); border-radius: 7px; color: var(--muted); background: var(--panel); cursor: pointer; }
 
-.tag-push-button:hover:not(:disabled) { border-color: var(--accent); color: var(--accent); background: var(--accent-dim); }
+.tag-push-button:hover:not(:disabled), .tag-checkout-button:hover:not(:disabled) { border-color: var(--accent); color: var(--accent); background: var(--accent-dim); }
 
-.tag-push-button:disabled { opacity: .5; cursor: not-allowed; }
+.tag-push-button:disabled, .tag-checkout-button:disabled { opacity: .5; cursor: not-allowed; }
 
 .structure-list > button { cursor: pointer; }
 

@@ -2,6 +2,7 @@ import { memo, useMemo, type ReactNode } from 'react'
 import type { InlineDiffRange } from './inlineDiff'
 
 type Token = { value: string; kind?: string }
+type SearchHighlightRange = InlineDiffRange & { current?: boolean }
 
 const languageKeywords: Record<string, Set<string>> = {
   javascript: new Set(['async', 'await', 'break', 'case', 'catch', 'class', 'const', 'continue', 'default', 'delete', 'do', 'else', 'export', 'extends', 'false', 'finally', 'for', 'from', 'function', 'if', 'import', 'in', 'instanceof', 'let', 'new', 'null', 'of', 'return', 'static', 'super', 'switch', 'this', 'throw', 'true', 'try', 'typeof', 'undefined', 'var', 'void', 'while', 'yield']),
@@ -77,7 +78,7 @@ function tokenize(code: string, language: string): Token[] {
   return tokens
 }
 
-export const HighlightedCode = memo(function HighlightedCode({ code, filePath, changedRanges }: { code: string; filePath: string; changedRanges?: readonly InlineDiffRange[] }) {
+export const HighlightedCode = memo(function HighlightedCode({ code, filePath, changedRanges, searchRanges }: { code: string; filePath: string; changedRanges?: readonly InlineDiffRange[]; searchRanges?: readonly SearchHighlightRange[] }) {
   const language = languageForPath(filePath)
   const tokens = useMemo(() => tokenize(code || ' ', language), [code, language])
   let offset = 0
@@ -85,23 +86,29 @@ export const HighlightedCode = memo(function HighlightedCode({ code, filePath, c
   return <code className={`syntax syntax-${language}`}>{tokens.map((token, index) => {
     const start = offset
     offset += token.value.length
-    let content: ReactNode = token.value
-    if (changedRanges?.length) {
-      const parts: ReactNode[] = []
-      let cursor = start
-      while (rangeIndex < changedRanges.length && changedRanges[rangeIndex].to <= start) rangeIndex += 1
-      for (let next = rangeIndex; next < changedRanges.length && changedRanges[next].from < offset; next += 1) {
-        const from = Math.max(cursor, changedRanges[next].from)
-        const to = Math.min(offset, changedRanges[next].to)
-        if (from >= to) continue
-        if (from > cursor) parts.push(token.value.slice(cursor - start, from - start))
-        parts.push(<span className="diff-inline-change" key={next}>{token.value.slice(from - start, to - start)}</span>)
-        cursor = to
+    while (rangeIndex < (changedRanges?.length ?? 0) && changedRanges![rangeIndex].to <= start) rangeIndex += 1
+    const boundaries = new Set([start, offset])
+    for (let next = rangeIndex; next < (changedRanges?.length ?? 0) && changedRanges![next].from < offset; next += 1) {
+      boundaries.add(Math.max(start, changedRanges![next].from))
+      boundaries.add(Math.min(offset, changedRanges![next].to))
+    }
+    for (const range of searchRanges ?? []) {
+      if (range.from < offset && range.to > start) {
+        boundaries.add(Math.max(start, range.from))
+        boundaries.add(Math.min(offset, range.to))
       }
-      if (parts.length) {
-        if (cursor < offset) parts.push(token.value.slice(cursor - start))
-        content = parts
-      }
+    }
+    const points = [...boundaries].sort((left, right) => left - right)
+    const content: ReactNode[] = []
+    for (let part = 0; part < points.length - 1; part += 1) {
+      const from = points[part]
+      const to = points[part + 1]
+      const classes = []
+      if (changedRanges?.some((range) => range.from < to && range.to > from)) classes.push('diff-inline-change')
+      if (searchRanges?.some((range) => range.from < to && range.to > from)) classes.push('diff-search-highlight')
+      if (searchRanges?.some((range) => range.current && range.from < to && range.to > from)) classes.push('diff-search-current-highlight')
+      const text = token.value.slice(from - start, to - start)
+      content.push(classes.length ? <span className={classes.join(' ')} key={from}>{text}</span> : text)
     }
     return <span className={token.kind ? `token ${token.kind}` : undefined} key={index}>{content}</span>
   })}</code>

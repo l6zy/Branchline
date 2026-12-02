@@ -538,6 +538,19 @@ pub async fn switch_repository_branch(
 }
 
 #[tauri::command]
+pub async fn checkout_repository_reference(
+    repository_path: String,
+    reference: String,
+) -> Result<RepositorySnapshot, ApplicationError> {
+    tauri::async_runtime::spawn_blocking(move || {
+        git::checkout_repository_reference(&repository_path, &reference)?;
+        git::read_repository(&repository_path)
+    })
+    .await
+    .map_err(|error| task_error("checkout_repository_reference", error))?
+}
+
+#[tauri::command]
 pub async fn create_repository_branch(
     repository_path: String,
     branch: String,

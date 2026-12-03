@@ -1673,9 +1673,9 @@
   box-decoration-break: clone;
 }
 
-.diff-stage-slot-wrap { display: flex; align-items: flex-start; justify-content: center; padding-top: 4px; }
+.diff-stage-slot-wrap { position: relative; display: flex; align-items: flex-start; justify-content: center; padding-top: 4px; }
 
-.diff-wrap-block-actions { display: flex; flex-direction: column; gap: 2px; }
+.diff-wrap-block-actions { position: absolute; top: 50%; left: 50%; z-index: 2; display: flex; flex-direction: column; gap: 2px; transform: translate(-50%, -50%); }
 
 .diff-wrap-block-actions button { width: 24px; height: 20px; display: grid; place-items: center; padding: 0; border: 0; border-radius: 3px; color: var(--code-text); background: color-mix(in srgb, var(--accent) 14%, var(--code-surface)); cursor: pointer; }
 
@@ -1687,7 +1687,7 @@
 
 .split-wrap-panes { display: block; }
 
-.split-wrap-list { min-width: 0; }
+.split-wrap-list { position: relative; min-width: 0; }
 
 .split-wrap-row { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); align-items: stretch; }
 
@@ -1701,7 +1701,21 @@
 
 .split-wrap-cell + .split-wrap-cell { border-left: 1px solid var(--code-border); }
 
-.split-wrap-actions { min-width: 0; display: flex; align-items: flex-start; justify-content: center; padding-top: 4px; border-left: 1px solid var(--code-border); border-right: 1px solid var(--code-border); background: var(--code-surface); }
+.split-wrap-actions { position: relative; min-width: 0; display: flex; align-items: flex-start; justify-content: center; padding-top: 4px; border-left: 1px solid var(--code-border); border-right: 1px solid var(--code-border); background: var(--code-surface); }
+
+.split-block-overlay { position: absolute; left: 50%; z-index: 2; width: 32px; display: flex; align-items: center; justify-content: center; transform: translateX(-50%); pointer-events: none; }
+
+.split-block-overlay > .diff-block-range { top: 0; height: 100%; }
+
+.split-block-sticky-boundary { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; }
+
+.split-block-overlay.safe-inset .split-block-sticky-boundary { inset-block: 24px; }
+
+.diff-wrap-block-sticky { position: sticky; top: 32px; bottom: 32px; z-index: 3; align-self: center; margin-block: auto; display: flex; justify-content: center; pointer-events: auto; }
+
+.diff-wrap-block-sticky .diff-wrap-block-actions { position: static; transform: none; }
+
+.diff-wrap-block-anchor { position: absolute; left: 50%; transform: translateX(-50%); }
 
 .split-wrap-omission { grid-column: 1 / -1; min-width: 0; }
 

@@ -123,17 +123,18 @@ describe('diff patch actions', () => {
     it('centers block actions across multiple compact code rows in ' + view, () => {
       vi.stubGlobal('window', { localStorage: { getItem: (key: string) => key === 'branchline.diffView.v1' ? JSON.stringify(view) : null } })
       const html = renderToStaticMarkup(<DiffPanel files={[{ path: 'file.txt', type: 'M', add: 3, del: 0, staged: false }]} wide={false} onWideChange={() => {}} allowStage onStagePatch={() => {}} onRestorePatch={() => {}} fallbackChangeRows={[1, 2, 3].map((next) => ({ old: null, next, kind: 'add', code: 'new ' + next }))} />)
-      expect(html.match(/class="diff-block-actions"/g)).toHaveLength(1)
-      expect(html).toContain('aria-orientation="vertical" style="top:12px"')
+      expect(html.match(/aria-label="修改块操作"/g)).toHaveLength(1)
       expect(html).toContain('class="diff-block-range"')
       expect(html.indexOf('aria-label="还原此修改块"')).toBeLessThan(html.indexOf('aria-label="暂存此修改块"'))
       if (view === 'unified') {
+        expect(html).toContain('style="top:12px"')
+        expect(html.match(/class="diff-block-actions"/g)).toHaveLength(1)
         const middleRow = html.slice(html.indexOf('data-diff-row-index="1"'), html.indexOf('data-diff-row-index="2"'))
         expect(middleRow).toContain('class="diff-block-actions"')
         expect(middleRow).toContain('height:24px')
       } else {
-        const gutter = html.slice(html.indexOf('aria-label="差异操作"'), html.indexOf('aria-label="新版本代码"'))
-        expect(gutter).toMatch(/split-action-row[^>]*><\/div><div[^>]*>.*diff-block-actions/)
+        expect(html).toContain('class="split-block-overlay split-block-overlay-fixed" style="top:0;height:72px"')
+        expect(html).toContain('class="diff-wrap-block-sticky"')
       }
     })
 
@@ -144,7 +145,8 @@ describe('diff patch actions', () => {
       expect(html).not.toContain('aria-haspopup="menu"')
       expect(html.match(/aria-label="暂存此修改块"/g)).toHaveLength(2)
       expect(html.match(/aria-label="还原此修改块"/g)).toHaveLength(2)
-      expect(html).toContain('aria-orientation="vertical" style="top:20px"')
+      if (view === 'unified') expect(html).toContain('style="top:20px"')
+      else expect(html.match(/class="split-block-overlay split-block-overlay-fixed/g)).toHaveLength(2)
       expect(html).toContain('padding-bottom:16px')
       expect(html).toContain('height:24px')
     })

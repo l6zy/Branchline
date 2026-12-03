@@ -285,6 +285,21 @@ describe('semantic style architecture', () => {
     expect(features).toContain('.diff-search-bar { flex: 1 1 180px;')
   })
 
+  it('keeps wrapped block actions out of code-row height calculations', () => {
+    const wrappedActions = features.match(/\.diff-wrap-block-actions \{[^}]+\}/)?.[0] ?? ''
+    const wrappedStickyActions = features.match(/\.diff-wrap-block-sticky \{[^}]+\}/)?.[0] ?? ''
+    const wrappedSafeBoundary = features.match(/\.split-block-overlay\.safe-inset \.split-block-sticky-boundary \{[^}]+\}/)?.[0] ?? ''
+    const unifiedSlot = features.match(/\.diff-stage-slot-wrap \{[^}]+\}/)?.[0] ?? ''
+    const splitSlot = features.match(/\.split-wrap-actions \{[^}]+\}/)?.[0] ?? ''
+    expect(wrappedActions).toContain('position: absolute;')
+    expect(wrappedStickyActions).toContain('position: sticky;')
+    expect(wrappedStickyActions).toContain('top: 32px;')
+    expect(wrappedStickyActions).toContain('bottom: 32px;')
+    expect(wrappedSafeBoundary).toContain('inset-block: 24px;')
+    expect(unifiedSlot).toContain('position: relative;')
+    expect(splitSlot).toContain('position: relative;')
+  })
+
   it('keeps standard scrollbar properties off diff scroll containers', () => {
     const base = readFileSync(new URL('./styles/base.css', import.meta.url), 'utf8')
     const codeDiffRule = features.match(/\.code-diff \{[^}]+\}/)?.[0] ?? ''

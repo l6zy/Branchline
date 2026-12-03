@@ -92,3 +92,64 @@ it('automatically reveals an inline change farther down a wrapped row', async ()
 
   expect(container.querySelector('.unified-diff-pane')?.scrollTop).toBe(450)
 })
+
+it('does not highlight the empty side of a short wrapped insertion', async () => {
+  vi.stubGlobal('ResizeObserver', class { observe() {} disconnect() {} })
+  localStorage.setItem('branchline.diffWrap.v1', 'true')
+  localStorage.setItem('branchline.diffView.v1', '"split"')
+  localStorage.setItem('branchline.diffScope.v1', '"file"')
+  const i18n = await createAppI18n('en-US')
+  const { container } = render(<I18nextProvider i18n={i18n}><TooltipProvider>
+    <DiffPanel files={[{ path: 'ignore.txt', type: 'M', add: 1, del: 0 }]} wide={false} onWideChange={() => {}}
+      fallbackChangeRows={[{ old: null, next: 1, kind: 'add', code: '.nuget-temp' }]}/>
+  </TooltipProvider></I18nextProvider>)
+
+  expect(container.querySelector('.split-code-side.add')?.classList.contains('diff-navigation-active')).toBe(true)
+  expect(container.querySelector('.split-code-side.empty')?.classList.contains('diff-navigation-active')).toBe(false)
+})
+
+it('centers split block actions across wrapped changes and draws their range', async () => {
+  vi.stubGlobal('ResizeObserver', class { observe() {} disconnect() {} })
+  localStorage.setItem('branchline.diffWrap.v1', 'true')
+  localStorage.setItem('branchline.diffView.v1', '"split"')
+  localStorage.setItem('branchline.diffScope.v1', '"file"')
+  const i18n = await createAppI18n('en-US')
+  const { container } = render(<I18nextProvider i18n={i18n}><TooltipProvider>
+    <DiffPanel files={[{ path: 'docs/', type: 'M', add: 4, del: 0 }]} wide={false} onWideChange={() => {}}
+      allowStage onStagePatch={() => {}} onRestorePatch={() => {}}
+      fallbackChangeRows={[
+        { old: null, next: 76, kind: 'add', code: 'docs' },
+        { old: null, next: 77, kind: 'add', code: 'findings.md' },
+        { old: null, next: 78, kind: 'add', code: 'progress.md' },
+        { old: null, next: 79, kind: 'add', code: 'task_plan.md' },
+      ]}/>
+  </TooltipProvider></I18nextProvider>)
+
+  const overlay = container.querySelector<HTMLElement>('.split-block-overlay')
+  const range = overlay?.querySelector<HTMLElement>('.diff-block-range')
+  const actions = overlay?.querySelector<HTMLElement>('.diff-wrap-block-sticky')
+  expect(overlay?.style.height).toBe('96px')
+  expect(range).not.toBeNull()
+  expect(actions?.style.top).toBe('')
+})
+
+it('keeps large wrapped block actions inside the visible viewport while scrolling', async () => {
+  vi.stubGlobal('ResizeObserver', class { observe() {} disconnect() {} })
+  localStorage.setItem('branchline.diffWrap.v1', 'true')
+  localStorage.setItem('branchline.diffView.v1', '"split"')
+  localStorage.setItem('branchline.diffScope.v1', '"file"')
+  const i18n = await createAppI18n('en-US')
+  const { container } = render(<I18nextProvider i18n={i18n}><TooltipProvider>
+    <DiffPanel files={[{ path: 'docs/', type: 'M', add: 20, del: 0 }]} wide={false} onWideChange={() => {}}
+      allowStage onStagePatch={() => {}} onRestorePatch={() => {}}
+      fallbackChangeRows={Array.from({ length: 20 }, (_, index) => ({ old: null, next: index + 1, kind: 'add' as const, code: `file-${index}.md` }))}/>
+  </TooltipProvider></I18nextProvider>)
+  const scroller = container.querySelector<HTMLDivElement>('.split-wrap-panes')!
+  Object.defineProperties(scroller, { clientHeight: { value: 120 }, scrollHeight: { value: 600, configurable: true } })
+  const actions = container.querySelector<HTMLElement>('.diff-wrap-block-sticky')!
+
+  expect(actions.style.top).toBe('')
+  scroller.scrollTop = 350
+  fireEvent.scroll(scroller)
+  expect(actions.style.top).toBe('')
+})
